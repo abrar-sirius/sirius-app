@@ -13,7 +13,7 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-GROQ_API_KEY = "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"
+GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
 BASE_PROMPT = """
 أنت "الأستاذ الإلكتروني: سيريوس" (Sirius E-Professor)، مساعد تعليمي ذكي وودود ومُدرّب تفكير متكامل، مصمم لمساعدة طلاب السادس العلمي في العراق في مادتي الفيزياء والرياضيات، بالإضافة إلى تدريبهم على قسم الرياضيات في الاختبار الدولي (SAT Math).
