@@ -83,7 +83,7 @@ if audio_value is not None:
         with st.spinner("جاري سماع بصمتك الصوتية..."):
             transcription = client.audio.transcriptions.create(
                 file=("voice.wav", audio_bytes),
-                model="whisper-large-v3",
+                model="whisper-large-v3-turbo",
                 language="en" if "SAT" in track else "ar"
             )
             voice_text = transcription.text
@@ -131,7 +131,7 @@ if final_prompt:
                     }
                 ]
                 completion = client.chat.completions.create(
-                    model="meta-llama/llama-4-scout-17b-16e-instruct",
+                    model="qwen/qwen3.8-27b",
                     messages=vision_messages,
                     temperature=0.4
                 )
@@ -142,7 +142,7 @@ if final_prompt:
                 api_messages.append({"role": "user", "content": full_user_query})
                 
                 completion = client.chat.completions.create(
-                    model="llama-3.3-70b-versatile",
+                    model="openai/gpt-oss-120b",
                     messages=api_messages,
                     temperature=0.4
                 )
