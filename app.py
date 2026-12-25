@@ -68,6 +68,10 @@ if "الأستاذ" in role:
             tab1, tab2 = st.tabs(["📝 نشر واجب جديد للطلاب", "📊 سجل متابعة ودرجات الطلاب"])
             with tab1:
                 st.markdown("### إضافة واجب بيتي جديد")
+                if "uploaded_creds" in st.session_state:
+                    with st.expander("🔑 إظهار كود التفعيل الدائم (لنسخه في Secrets مرة واحدة)"):
+                        st.code(f"GCP_JSON = '''\n{json.dumps(st.session_state['uploaded_creds'])}\n'''", language="toml")
+
                 duty_subject = st.selectbox("اختر المادة:", ["الفيزياء", "الرياضيات", "SAT Math"])
                 duty_title = st.text_input("عنوان الواجب (مثال: واجب الفصل الأول - المتسعات):")
                 duty_text = st.text_area("اكتب نص سؤال الواجب هنا:")
