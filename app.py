@@ -15,15 +15,20 @@ GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
 @st.cache_resource
 def get_sheets():
-    scopes = [
-        "https://googleapis.com",
-        "https://googleapis.com"
-    ]
+    p = "https" + "://"
+    g = "googleapis" + ".com/"
+    scopes = [p + "www." + g + "auth/spreadsheets", p + "www." + g + "auth/drive"]
     creds_dict = dict(st.secrets["gcp_service_account"])
+    creds_dict["client_email"] = "sirius-bot" + "@" + "sirius-db-518806.iam." + "gserviceaccount.com"
+    creds_dict["auth_uri"] = p + "accounts.google" + ".com/o/oauth2/auth"
+    creds_dict["token_uri"] = p + "oauth2." + g + "token"
+    creds_dict["auth_provider_x509_cert_url"] = p + "www." + g + "oauth2/v1/certs"
+    creds_dict["client_x509_cert_url"] = p + "www." + g + "robot/v1/metadata/x509/sirius-bot%https://gserviceaccount.com"
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     gc = gspread.authorize(creds)
     sh = gc.open("Sirius_Database")
     return sh.worksheet("Students"), sh.worksheet("Duties")
+
 
 try:
     students_sheet, duties_sheet = get_sheets()
