@@ -14,13 +14,6 @@ st.markdown("<style>.stApp { direction: rtl; text-align: right; } .stMarkdown, .
 
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
-# قاموس أكواد المدرسين: الرمز السري -> (اسم الأستاذ، كود الصف الخاص به)
-TEACHER_CODES = {
-    "2026": ("أستاذ الفيزياء المشرف", "PHY-2026"),
-    "MATH26": ("أستاذ الرياضيات", "MATH-2026"),
-    "SAT26": ("أستاذ SAT Math", "SAT-2026")
-}
-
 @st.cache_resource
 def get_sheets():
     p = "https" + "://"
@@ -30,10 +23,10 @@ def get_sheets():
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     gc = gspread.authorize(creds)
     sh = gc.open("Sirius_Database")
-    return sh.worksheet("Students"), sh.worksheet("Duties")
+    return sh.worksheet("Students"), sh.worksheet("Duties"), sh.worksheet("Teachers")
 
 try:
-    students_sheet, duties_sheet = get_sheets()
+    students_sheet, duties_sheet, teachers_sheet = get_sheets()
     db_connected = True
 except Exception as e:
     db_connected = False
@@ -57,57 +50,88 @@ st.divider()
 role = st.radio("👤 اختر صفة الدخول:", ["🎓 بوابة الطالب", "👨‍🏫 بوابة الأستاذ (الواجبات ومتابعة الطلاب)"], horizontal=True)
 
 if "الأستاذ" in role:
-    st.subheader("🔐 بوابة الأستاذ المشرف")
-    teacher_pass = st.text_input("أدخل الرمز السري الخاص بك:", type="password", placeholder="أدخل رمز الأستاذ السري...")
-    if teacher_pass in TEACHER_CODES:
-        teacher_name, class_code = TEACHER_CODES[teacher_pass]
-        st.success(f"✅ أهلاً بك **{teacher_name}**! كود صفك الخاص للطلاب هو: **`{class_code}`**")
-        if not db_connected:
-            st.error(f"⚠️ تعذر الاتصال بقاعدة البيانات: {db_error}")
-        else:
-            tab1, tab2 = st.tabs(["📝 نشر واجب جديد لطلابي", "📊 سجل متابعة ودرجات طلابي"])
-            with tab1:
-                st.markdown(f"### إضافة واجب بيتي جديد (تحت كود: `{class_code}`)")
-                duty_subject = st.selectbox("اختر المادة:", ["الفيزياء", "الرياضيات", "SAT Math"])
-                duty_title = st.text_input("عنوان الواجب (مثال: واجب الفصل الأول - المتسعات):")
-                duty_text = st.text_area("اكتب نص سؤال الواجب (أو ملاحظاتك حول الصور المرفقة):")
-                duty_images = st.file_uploader("📸 إرفاق صور الواجب (يمكنك اختيار أكثر من صورة):", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
-                if st.button("🚀 نشر الواجب لطلابي الآن"):
-                    if duty_title.strip() and (duty_text.strip() or duty_images):
-                        with st.spinner("جاري تجهيز ونشر الواجب..."):
-                            extracted_from_imgs = ""
-                            if duty_images:
-                                client_v = Groq(api_key=GROQ_API_KEY)
-                                for idx, img_f in enumerate(duty_images, 1):
-                                    b64 = base64.b64encode(img_f.getvalue()).decode("utf-8")
-                                    res = client_v.chat.completions.create(
-                                        model="qwen/qwen3.8-27b",
-                                        messages=[{"role": "user", "content": [
-                                            {"type": "text", "text": "استخرج نص ومعطيات المسألة الرياضية أو الفيزيائية الموجودة في هذه الصورة بدقة كاملة باللغة العربية:"},
-                                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
-                                        ]}],
-                                        temperature=0.2
-                                    )
-                                    extracted_from_imgs += f"\n\n[محتوى صورة الواجب رقم {idx}]:\n" + res.choices[0].message.content
-                            full_duty_body = (duty_text.strip() + extracted_from_imgs).strip()
-                            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-                            duties_sheet.append_row([duty_subject, duty_title, full_duty_body, now_str, class_code])
-                            st.success(f"🎉 تم نشر الواجب بنجاح لطلاب الكود `{class_code}`!")
+    st.subheader("🔐 بوابة الأساتذة والمشرفين")
+    if not db_connected:
+        st.error(f"⚠️ تعذر الاتصال بقاعدة البيانات: {db_error}")
+    else:
+        t_mode = st.radio("اختر الإجراء:", ["🔑 تسجيل دخول أستاذ", "➕ إنشاء حساب أستاذ جديد"], horizontal=True)
+        
+        if "إنشاء" in t_mode:
+            st.markdown("### 📝 تسجيل أستاذ جديد في المنصة")
+            new_t_name = st.text_input("1️⃣ الاسم الكامل للأستاذ (مثال: أ. علي حسن):")
+            new_t_sub = st.selectbox("2️⃣ المادة الدراسية:", ["الفيزياء", "الرياضيات", "SAT Math"])
+            new_t_code = st.text_input("3️⃣ اختر كود صف خاص بطلابك (مثال: ALI-2026):").strip().upper()
+            new_t_pass = st.text_input("4️⃣ اختر رمزاً سرياً لدخولك الخاص:", type="password").strip()
+            
+            if st.button("🚀 إنشاء حسابي الآن"):
+                if new_t_name.strip() and new_t_code and new_t_pass:
+                    existing = teachers_sheet.get_all_records()
+                    if any(str(r.get("كود الأستاذ", "")).strip().upper() == new_t_code for r in existing):
+                        st.error("⚠️ هذا الكود مستخدم من قبل أستاذ آخر، يرجى اختيار كود مختلف.")
+                    elif any(str(r.get("الرمز السري", "")).strip() == new_t_pass for r in existing) or new_t_pass == "ABRAR2026":
+                        st.error("⚠️ هذا الرمز السري مستخدم، يرجى اختيار رمز سري آخر.")
                     else:
-                        st.warning("⚠️ يرجى كتابة عنوان الواجب وإدخال نص أو إرفاق صورة واحدة على الأقل.")
-            with tab2:
-                st.markdown(f"### سجل الطلاب المسجلين بكودك (`{class_code}`)")
-                if st.button("🔄 تحديث البيانات"):
-                    st.rerun()
-                all_records = students_sheet.get_all_records()
-                my_records = [r for r in all_records if str(r.get("كود الأستاذ", "")).strip().upper() == class_code]
-                if my_records:
-                    st.dataframe(my_records, use_container_width=True)
+                        teachers_sheet.append_row([new_t_name.strip(), new_t_pass, new_t_code, new_t_sub])
+                        st.success(f"🎉 تم إنشاء حسابك بنجاح يا **{new_t_name}**! كود طلابك هو **`{new_t_code}`**. انتقل الآن إلى (تسجيل دخول أستاذ) للدخول.")
                 else:
-                    st.info(f"لا توجد سجلات طلاب لكود `{class_code}` بعد. أعطِ طلابك الكود `{class_code}` ليسجلوا به!")
-    elif teacher_pass != "":
-        st.error("❌ الرمز السري غير صحيح!")
-
+                    st.warning("⚠️ يرجى ملء جميع الحقول الأربعة.")
+        else:
+            teacher_pass = st.text_input("أدخل رمزك السري:", type="password", placeholder="أدخل الرمز السري الخاص بك...")
+            all_teachers = teachers_sheet.get_all_records()
+            matched_teacher = next((t for t in all_teachers if str(t.get("الرمز السري", "")).strip() == teacher_pass), None)
+            
+            if teacher_pass == "ABRAR2026":
+                st.success("👑 أهلاً بكِ **أبرار عباس (المطورة والمديرة العامة للمنصة)**!")
+                st.markdown("### 📋 جميع الأساتذة المسجلين في المنصة:")
+                st.dataframe(all_teachers, use_container_width=True)
+                st.markdown("### 📊 جميع سجلات الطلاب في المنصة:")
+                st.dataframe(students_sheet.get_all_records(), use_container_width=True)
+            elif matched_teacher:
+                teacher_name = matched_teacher["اسم الأستاذ"]
+                class_code = str(matched_teacher["كود الأستاذ"]).strip().upper()
+                st.success(f"✅ أهلاً بك **{teacher_name}**! كود صفك الخاص للطلاب هو: **`{class_code}`**")
+                tab1, tab2 = st.tabs(["📝 نشر واجب جديد لطلابي", "📊 سجل متابعة ودرجات طلابي"])
+                with tab1:
+                    st.markdown(f"### إضافة واجب بيتي جديد (تحت كود: `{class_code}`)")
+                    duty_subject = st.selectbox("اختر المادة:", ["الفيزياء", "الرياضيات", "SAT Math"])
+                    duty_title = st.text_input("عنوان الواجب (مثال: واجب الفصل الأول - المتسعات):")
+                    duty_text = st.text_area("اكتب نص سؤال الواجب (أو ملاحظاتك حول الصور المرفقة):")
+                    duty_images = st.file_uploader("📸 إرفاق صور الواجب (يمكنك اختيار أكثر من صورة):", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
+                    if st.button("🚀 نشر الواجب لطلابي الآن"):
+                        if duty_title.strip() and (duty_text.strip() or duty_images):
+                            with st.spinner("جاري تجهيز ونشر الواجب..."):
+                                extracted_from_imgs = ""
+                                if duty_images:
+                                    client_v = Groq(api_key=GROQ_API_KEY)
+                                    for idx, img_f in enumerate(duty_images, 1):
+                                        b64 = base64.b64encode(img_f.getvalue()).decode("utf-8")
+                                        res = client_v.chat.completions.create(
+                                            model="qwen/qwen3.8-27b",
+                                            messages=[{"role": "user", "content": [
+                                                {"type": "text", "text": "استخرج نص ومعطيات المسألة الرياضية أو الفيزيائية الموجودة في هذه الصورة بدقة كاملة باللغة العربية:"},
+                                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+                                            ]}],
+                                            temperature=0.2
+                                        )
+                                        extracted_from_imgs += f"\n\n[محتوى صورة الواجب رقم {idx}]:\n" + res.choices[0].message.content
+                                full_duty_body = (duty_text.strip() + extracted_from_imgs).strip()
+                                now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+                                duties_sheet.append_row([duty_subject, duty_title, full_duty_body, now_str, class_code])
+                                st.success(f"🎉 تم نشر الواجب بنجاح لطلاب الكود `{class_code}`!")
+                        else:
+                            st.warning("⚠️ يرجى كتابة عنوان الواجب وإدخال نص أو إرفاق صورة واحدة على الأقل.")
+                with tab2:
+                    st.markdown(f"### سجل الطلاب المسجلين بكودك (`{class_code}`)")
+                    if st.button("🔄 تحديث البيانات"):
+                        st.rerun()
+                    all_records = students_sheet.get_all_records()
+                    my_records = [r for r in all_records if str(r.get("كود الأستاذ", "")).strip().upper() == class_code]
+                    if my_records:
+                        st.dataframe(my_records, use_container_width=True)
+                    else:
+                        st.info(f"لا توجد سجلات طلاب لكود `{class_code}` بعد. أعطِ طلابك الكود `{class_code}` ليسجلوا به!")
+            elif teacher_pass != "":
+                st.error("❌ الرمز السري غير صحيح!")
 else:
     if "student_name" not in st.session_state:
         st.session_state.student_name = ""
@@ -115,7 +139,7 @@ else:
         st.session_state.student_code = ""
 
     if not st.session_state.student_name:
-        st.info("👋 أهلاً بك يا بطل! سجّل اسمك الثلاثي وكود أستاذك (أو اكتب كلمة: عام) للبدء:")
+        st.info("👋 أهلاً بك يا بطل! سجّل اسمك الثلاثي وكود أستاذك (أو اكتب: عام) للبدء:")
         name_input = st.text_input("1️⃣ اكتب اسمك الثلاثي هنا:")
         code_input = st.text_input("2️⃣ اكتب كود أستاذك (مثال: PHY-2026) أو اكتب (عام):", value="عام")
         if st.button("🚀 ابدأ الدراسة الآن"):
@@ -154,10 +178,7 @@ else:
             st.markdown(f"### 📌 الواجبات المنشورة لمادة {target_sub} (كود الصف: `{st.session_state.student_code}`):")
             if db_connected:
                 all_duties = duties_sheet.get_all_records()
-                sub_duties = [
-                    d for d in all_duties
-                    if d.get("المادة") == target_sub and str(d.get("كود الأستاذ", "")).strip().upper() == st.session_state.student_code
-                ]
+                sub_duties = [d for d in all_duties if d.get("المادة") == target_sub and str(d.get("كود الأستاذ", "")).strip().upper() == st.session_state.student_code]
                 if sub_duties:
                     duty_options = [f"{d['عنوان الواجب']} ({d['التاريخ']})" for d in sub_duties]
                     selected_duty_label = st.selectbox("اختر الواجب الذي تريد حله الآن:", duty_options)
@@ -210,11 +231,7 @@ else:
             if st.session_state.get("last_audio") != audio_bytes:
                 st.session_state.last_audio = audio_bytes
                 with st.spinner("جاري سماع بصمتك الصوتية..."):
-                    transcription = client.audio.transcriptions.create(
-                        file=("voice.wav", audio_bytes),
-                        model="whisper-large-v3-turbo",
-                        language="en" if "SAT" in section else "ar"
-                    )
+                    transcription = client.audio.transcriptions.create(file=("voice.wav", audio_bytes), model="whisper-large-v3-turbo", language="en" if "SAT" in section else "ar")
                     voice_text = transcription.text
 
         text_input = st.chat_input("اكتب سؤالك، خطوات حلك، أو اكتب كلمة (تقييم) لحفظ درجتك للأستاذ...")
@@ -224,9 +241,7 @@ else:
             pdf_context = ""
             if uploaded_pdf is not None:
                 reader = PdfReader(uploaded_pdf)
-                extracted = ""
-                for page in reader.pages[:5]:
-                    extracted += page.extract_text() or ""
+                extracted = "".join([page.extract_text() or "" for page in reader.pages[:5]])
                 if extracted.strip():
                     pdf_context = f"\n\n[محتوى من ملف PDF المرفق]:\n{extracted[:3000]}\n"
 
@@ -243,34 +258,13 @@ else:
             with st.chat_message("assistant"):
                 with st.spinner("سيريوس يفكر..."):
                     full_user_query = final_prompt + pdf_context
-
                     if uploaded_image is not None:
-                        bytes_data = uploaded_image.getvalue()
-                        base64_image = base64.b64encode(bytes_data).decode("utf-8")
-                        vision_messages = [
-                            {
-                                "role": "user",
-                                "content": [
-                                    {"type": "text", "text": st.session_state.sys_msg + "\n\nسؤال الطالب: " + full_user_query},
-                                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}}
-                                ]
-                            }
-                        ]
-                        completion = client.chat.completions.create(
-                            model="qwen/qwen3.8-27b",
-                            messages=vision_messages,
-                            temperature=0.4
-                        )
+                        base64_image = base64.b64encode(uploaded_image.getvalue()).decode("utf-8")
+                        vision_messages = [{"role": "user", "content": [{"type": "text", "text": st.session_state.sys_msg + "\n\nسؤال الطالب: " + full_user_query}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}}]}]
+                        completion = client.chat.completions.create(model="qwen/qwen3.8-27b", messages=vision_messages, temperature=0.4)
                     else:
-                        api_messages = [{"role": "system", "content": st.session_state.sys_msg}] + [
-                            {"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]
-                        ]
-                        api_messages.append({"role": "user", "content": full_user_query})
-                        completion = client.chat.completions.create(
-                            model="openai/gpt-oss-120b",
-                            messages=api_messages,
-                            temperature=0.4
-                        )
+                        api_messages = [{"role": "system", "content": st.session_state.sys_msg}] + [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]] + [{"role": "user", "content": full_user_query}]
+                        completion = client.chat.completions.create(model="openai/gpt-oss-120b", messages=api_messages, temperature=0.4)
 
                     reply = completion.choices[0].message.content
                     st.markdown(reply)
@@ -281,15 +275,7 @@ else:
                             score_val = score_match.group(1) or score_match.group(2) if score_match else "مكتمل"
                             now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
                             clean_note = reply[:120].replace("\n", " ") + "..."
-                            students_sheet.append_row([
-                                st.session_state.student_name,
-                                section,
-                                final_prompt[:60],
-                                f"{score_val}/10" if score_val != "مكتمل" else "مكتمل",
-                                clean_note,
-                                now_str,
-                                st.session_state.student_code
-                            ])
+                            students_sheet.append_row([st.session_state.student_name, section, final_prompt[:60], f"{score_val}/10" if score_val != "مكتمل" else "مكتمل", clean_note, now_str, st.session_state.student_code])
                             st.toast("✅ تم إرسال تقييمك ودرجتك إلى سجل أستاذك بنجاح!")
                         except Exception:
                             pass
