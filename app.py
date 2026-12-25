@@ -122,21 +122,23 @@ if "الأستاذ" in role:
         if "إنشاء" in t_mode:
             new_t_name = st.text_input("1️⃣ الاسم الكامل للأستاذ:")
             new_t_sub = st.text_input("2️⃣ المادة الدراسية (مثال: الفيزياء):")
-            new_t_code = st.text_input("3️⃣ اختر كود صف خاص بطلابك (مثال: PHY-2026):").strip().upper()
-            new_t_pass = st.text_input("4️⃣ اختر رمزاً سرياً لدخولك الخاص:", type="password").strip()
+            new_t_code = st.text_input("3️⃣ اختر كودك الموحد (مثال: PHY-2026):").strip().upper()
+            new_t_places = st.text_input("4️⃣ اكتب أماكن تدريسك أو مجاميعك (افصل بينها بفاصلة ، مثال: مدرسة النور، معهد القمة، إلكتروني):")
+            new_t_pass = st.text_input("5️⃣ اختر رمزاً سرياً لدخولك الخاص:", type="password").strip()
             if st.button("🚀 إنشاء حسابي الآن"):
-                if new_t_name.strip() and new_t_sub.strip() and new_t_code and new_t_pass:
+                if new_t_name.strip() and new_t_sub.strip() and new_t_code and new_t_places.strip() and new_t_pass:
                     existing = teachers_sheet.get_all_records()
                     if any(str(r.get("كود الأستاذ", "")).strip().upper() == new_t_code for r in existing):
                         st.error("⚠️ هذا الكود مستخدم من قبل أستاذ آخر.")
                     elif any(str(r.get("الرمز السري", "")).strip() == new_t_pass for r in existing) or new_t_pass == "ABRAR2026":
                         st.error("⚠️ هذا الرمز السري مستخدم.")
                     else:
-                        teachers_sheet.append_row([new_t_name.strip(), new_t_pass, new_t_code, new_t_sub.strip()])
+                        clean_places = "، ".join([p.strip() for p in new_t_places.replace(",", "،").split("،") if p.strip()])
+                        teachers_sheet.append_row([new_t_name.strip(), new_t_pass, new_t_code, new_t_sub.strip(), clean_places])
                         st.balloons()
-                        st.success(f"🎉 تم إنشاء حسابك بنجاح يا **{new_t_name}**! كود طلابك هو **`{new_t_code}`**.")
+                        st.success(f"🎉 تم إنشاء حسابك بنجاح يا **{new_t_name}**! كودك هو **`{new_t_code}`** وأماكن تدريسك: **{clean_places}**.")
                 else:
-                    st.warning("⚠️ يرجى ملء جميع الحقول الأربعة.")
+                    st.warning("⚠️ يرجى ملء جميع الحقول الخمسة.")
         else:
             teacher_pass = st.text_input("أدخل رمزك السري:", type="password")
             all_teachers = teachers_sheet.get_all_records()
@@ -148,12 +150,17 @@ if "الأستاذ" in role:
                 st.markdown("### 📊 سجلات واجبات الطلاب:")
                 st.dataframe(students_sheet.get_all_records(), use_container_width=True)
             elif matched_teacher:
-                teacher_name = matched_teacher.get("اسم الأستاذ", list(matched_teacher.values())[0])
-                class_code = str(matched_teacher.get("كود الأستاذ", list(matched_teacher.values())[2])).strip().upper()
-                teacher_sub = str(matched_teacher.get("المادة", list(matched_teacher.values())[3])).strip()
-                st.success(f"✅ أهلاً بك **{teacher_name}** ({teacher_sub}) | كود صفك: **`{class_code}`**")
-                tab1, tab2 = st.tabs(["📝 نشر واجب جديد لطلابي", "📊 سجل درجات طلابي"])
+                vals = list(matched_teacher.values())
+                teacher_name = matched_teacher.get("اسم الأستاذ", vals[0])
+                class_code = str(matched_teacher.get("كود الأستاذ", vals[2])).strip().upper()
+                teacher_sub = str(matched_teacher.get("المادة", vals[3])).strip()
+                raw_places = str(matched_teacher.get("أماكن التدريس", vals[4] if len(vals) > 4 else "عام")).strip()
+                places_list = [p.strip() for p in raw_places.replace(",", "،").split("،") if p.strip()] or ["عام"]
+
+                st.success(f"✅ أهلاً بك **{teacher_name}** ({teacher_sub}) | كودك: **`{class_code}`**")
+                tab1, tab2 = st.tabs(["📝 نشر واجب لمكان محدد", "📊 جداول درجات الطلاب حسب المكان"])
                 with tab1:
+                    target_place = st.selectbox("📍 اختر المكان / المجموعة المستهدفة بالواجب:", places_list + ["الكل"])
                     duty_title = st.text_input("عنوان الواجب:")
                     duty_text = st.text_area("نص سؤال الواجب (أو ملاحظاتك حول الصور):")
                     duty_images = st.file_uploader("📸 إرفاق صور الواجب:", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
@@ -168,19 +175,27 @@ if "الأستاذ" in role:
                                         res = client_v.chat.completions.create(model="qwen/qwen3.8-27b", messages=[{"role": "user", "content": [{"type": "text", "text": "استخرج نص المسألة الموجودة في هذه الصورة بدقة:"}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}], temperature=0.2)
                                         extracted_imgs += f"\n\n[صورة الواجب {idx}]:\n" + res.choices[0].message.content
                                 full_body = (duty_text.strip() + extracted_imgs).strip()
-                                duties_sheet.append_row([teacher_sub, duty_title, full_body, datetime.now().strftime("%Y-%m-%d %H:%M"), class_code])
+                                code_tag = f"{class_code} | {target_place}"
+                                duties_sheet.append_row([teacher_sub, duty_title, full_body, datetime.now().strftime("%Y-%m-%d %H:%M"), code_tag])
                                 st.balloons()
-                                st.success(f"🎉 تم نشر الواجب لطلاب الكود `{class_code}`!")
+                                st.success(f"🎉 تم نشر الواجب بنجاح لطلاب **{target_place}**!")
                         else:
                             st.warning("⚠️ يرجى كتابة عنوان الواجب وإدخال نص أو صورة.")
                 with tab2:
-                    if st.button("🔄 تحديث البيانات"):
+                    if st.button("🔄 تحديث جميع الجداول"):
                         st.rerun()
-                    my_records = [r for r in students_sheet.get_all_records() if str(r.get("كود الأستاذ", "")).strip().upper() == class_code]
-                    if my_records:
-                        st.dataframe(my_records, use_container_width=True)
-                    else:
-                        st.info(f"لا توجد واجبات مسلّمة لكود `{class_code}` بعد.")
+                    all_recs = students_sheet.get_all_records()
+                    for place in places_list:
+                        st.markdown(f"### 📍 جدول طلاب: {place}")
+                        place_records = [
+                            r for r in all_recs
+                            if str(r.get("كود الأستاذ", "")).strip().upper() == f"{class_code} | {place}".upper()
+                        ]
+                        if place_records:
+                            st.dataframe(place_records, use_container_width=True)
+                        else:
+                            st.info(f"لا توجد واجبات مسلّمة في ({place}) بعد.")
+                        st.divider()
             elif teacher_pass != "":
                 st.error("❌ الرمز السري غير صحيح!")
 else:
@@ -188,36 +203,60 @@ else:
         st.session_state.student_name = ""
     if "student_code" not in st.session_state:
         st.session_state.student_code = ""
+    if "student_place" not in st.session_state:
+        st.session_state.student_place = ""
 
     if not st.session_state.student_name:
-        st.info("👋 أهلاً بك في منصة سيريوس! أدخل اسمك الثلاثي وكود أستاذك لعرض واجباتك:")
+        st.info("👋 أهلاً بك في منصة سيريوس! أدخل اسمك الثلاثي وكود أستاذك:")
         name_input = st.text_input("1️⃣ اسمك الثلاثي:")
         code_input = st.text_input("2️⃣ كود أستاذك (مثال: PHY-2026):").strip().upper()
+
+        detected_places = []
+        if db_connected and code_input:
+            all_t = teachers_sheet.get_all_records()
+            found_t = next((t for t in all_t if str(t.get("كود الأستاذ", "")).strip().upper() == code_input), None)
+            if found_t:
+                vals = list(found_t.values())
+                raw_p = str(found_t.get("أماكن التدريس", vals[4] if len(vals) > 4 else "عام")).strip()
+                detected_places = [p.strip() for p in raw_p.replace(",", "،").split("،") if p.strip()]
+
+        if detected_places:
+            selected_place = st.selectbox("3️⃣ اختر مدرستك / مكان دراستك مع الأستاذ:", detected_places)
+        else:
+            selected_place = st.text_input("3️⃣ اكتب اسم مدرستك / مكان دراستك:")
+
         if st.button("🚀 عرض واجباتي الآن"):
-            if name_input.strip() and code_input:
+            if name_input.strip() and code_input and selected_place.strip():
                 st.session_state.student_name = name_input.strip()
                 st.session_state.student_code = code_input
+                st.session_state.student_place = selected_place.strip()
                 st.balloons()
                 st.rerun()
             else:
-                st.warning("⚠️ يرجى كتابة اسمك الثلاثي وكود أستاذك.")
+                st.warning("⚠️ يرجى إكمال جميع الحقول الثلاثة.")
     else:
         col_name, col_out = st.columns([3, 1])
         with col_name:
-            st.success(f"🎓 الطالب: **{st.session_state.student_name}** | 🏷️ كود الصف: **`{st.session_state.student_code}`**")
+            st.success(f"🎓 الطالب: **{st.session_state.student_name}** | 🏷️ الكود: **`{st.session_state.student_code}`** | 📍 المكان: **{st.session_state.student_place}**")
         with col_out:
             if st.button("تغيير البيانات"):
                 st.session_state.student_name = ""
                 st.session_state.student_code = ""
+                st.session_state.student_place = ""
                 st.session_state.messages = []
                 st.rerun()
 
         if db_connected:
             all_duties = duties_sheet.get_all_records()
-            sub_duties = [d for d in all_duties if str(d.get("كود الأستاذ", "")).strip().upper() == st.session_state.student_code]
+            my_tag = f"{st.session_state.student_code} | {st.session_state.student_place}".upper()
+            all_tag = f"{st.session_state.student_code} | الكل".upper()
+            sub_duties = [
+                d for d in all_duties
+                if str(d.get("كود الأستاذ", "")).strip().upper() in [my_tag, all_tag]
+            ]
 
             if not sub_duties:
-                st.info(f"لا توجد واجبات منشورة حالياً لكود الصف **`{st.session_state.student_code}`**.")
+                st.info(f"لا توجد واجبات منشورة حالياً لمجموعة (**{st.session_state.student_place}**).")
             else:
                 duty_options = [f"{d['المادة']} - {d['عنوان الواجب']} ({d['التاريخ']})" for d in sub_duties]
                 selected_label = st.selectbox("📌 اختر الواجب المطلوب حله:", duty_options)
@@ -300,8 +339,9 @@ else:
                                 try:
                                     final_score = f"{score_val}/10" if score_val else "مكتمل"
                                     clean_note = reply[:120].replace("\n", " ") + "..."
-                                    students_sheet.append_row([st.session_state.student_name, selected_duty["المادة"], selected_duty["عنوان الواجب"], final_score, clean_note, datetime.now().strftime("%Y-%m-%d %H:%M"), st.session_state.student_code])
-                                    st.toast("✅ تم إرسال تقييمك ودرجتك إلى سجل أستاذك!")
+                                    full_code_tag = f"{st.session_state.student_code} | {st.session_state.student_place}"
+                                    students_sheet.append_row([st.session_state.student_name, selected_duty["المادة"], selected_duty["عنوان الواجب"], final_score, clean_note, datetime.now().strftime("%Y-%m-%d %H:%M"), full_code_tag])
+                                    st.toast("✅ تم إرسال تقييمك ودرجتك إلى جدول مجموعتك عند الأستاذ!")
                                 except Exception:
                                     pass
 
