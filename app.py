@@ -14,25 +14,23 @@ st.markdown("<style>.stApp { direction: rtl; text-align: right; } .stMarkdown, .
 
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
-def connect_with_dict(creds_dict):
+@st.cache_resource
+def get_sheets():
     p = "https" + "://"
     g = "googleapis" + ".com/"
     scopes = [p + "www." + g + "auth/spreadsheets", p + "www." + g + "auth/drive"]
+    creds_dict = json.loads(st.secrets["GCP_JSON"])
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     gc = gspread.authorize(creds)
     sh = gc.open("Sirius_Database")
     return sh.worksheet("Students"), sh.worksheet("Duties")
 
-students_sheet, duties_sheet = None, None
-db_connected = False
-db_error = ""
-
-if "uploaded_creds" in st.session_state:
-    try:
-        students_sheet, duties_sheet = connect_with_dict(st.session_state["uploaded_creds"])
-        db_connected = True
-    except Exception as e:
-        db_error = str(e)
+try:
+    students_sheet, duties_sheet = get_sheets()
+    db_connected = True
+except Exception as e:
+    db_connected = False
+    db_error = str(e)
 
 BASE_PROMPT = (
     "أنت الأستاذ الإلكتروني: سيريوس (Sirius E-Professor)، مساعد تعليمي ذكي وودود ومُدرّب تفكير متكامل، مصمم لمساعدة طلاب السادس العلمي في العراق في مادتي الفيزياء والرياضيات، بالإضافة إلى تدريبهم على قسم الرياضيات في الاختبار الدولي (SAT Math).\n"
@@ -57,31 +55,38 @@ if "الأستاذ" in role:
     if teacher_pass == "2026":
         st.success("✅ أهلاً بك أستاذنا الفاضل في لوحة التحكم والمتابعة!")
         if not db_connected:
-            st.warning("📂 ارفعي ملف الربط الأصلي (JSON) من مجلد Downloads مرة واحدة لتفعيل قاعدة البيانات:")
-            json_file = st.file_uploader("اختاري ملف sirius-db-...json:", type=["json"])
-            if json_file is not None:
-                st.session_state["uploaded_creds"] = json.load(json_file)
-                st.rerun()
-            if db_error:
-                st.error(f"⚠️ خطأ: {db_error}")
+            st.error(f"⚠️ تعذر الاتصال بقاعدة البيانات: {db_error}")
         else:
             tab1, tab2 = st.tabs(["📝 نشر واجب جديد للطلاب", "📊 سجل متابعة ودرجات الطلاب"])
             with tab1:
-                st.markdown("### إضافة واجب بيتي جديد")
-                if "uploaded_creds" in st.session_state:
-                    with st.expander("🔑 إظهار كود التفعيل الدائم (لنسخه في Secrets مرة واحدة)"):
-                        st.code(f"GCP_JSON = '''\n{json.dumps(st.session_state['uploaded_creds'])}\n'''", language="toml")
-
+                st.markdown("### إضافة واجب بيتي جديد (كتابةً أو بصور متعددة)")
                 duty_subject = st.selectbox("اختر المادة:", ["الفيزياء", "الرياضيات", "SAT Math"])
                 duty_title = st.text_input("عنوان الواجب (مثال: واجب الفصل الأول - المتسعات):")
-                duty_text = st.text_area("اكتب نص سؤال الواجب هنا:")
+                duty_text = st.text_area("اكتب نص سؤال الواجب (أو ملاحظاتك حول الصور المرفقة):")
+                duty_images = st.file_uploader("📸 إرفاق صور الواجب (يمكنك اختيار أكثر من صورة):", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
                 if st.button("🚀 نشر الواجب للطلاب الآن"):
-                    if duty_title.strip() and duty_text.strip():
-                        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-                        duties_sheet.append_row([duty_subject, duty_title, duty_text, now_str])
-                        st.success("🎉 تم نشر الواجب بنجاح! سيظهر الآن لجميع الطلاب في خانة الواجبات.")
+                    if duty_title.strip() and (duty_text.strip() or duty_images):
+                        with st.spinner("جاري تجهيز ونشر الواجب..."):
+                            extracted_from_imgs = ""
+                            if duty_images:
+                                client_v = Groq(api_key=GROQ_API_KEY)
+                                for idx, img_f in enumerate(duty_images, 1):
+                                    b64 = base64.b64encode(img_f.getvalue()).decode("utf-8")
+                                    res = client_v.chat.completions.create(
+                                        model="qwen/qwen3.8-27b",
+                                        messages=[{"role": "user", "content": [
+                                            {"type": "text", "text": "استخرج نص ومعطيات المسألة الرياضية أو الفيزيائية الموجودة في هذه الصورة بدقة كاملة باللغة العربية:"},
+                                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+                                        ]}],
+                                        temperature=0.2
+                                    )
+                                    extracted_from_imgs += f"\n\n[محتوى صورة الواجب رقم {idx}]:\n" + res.choices[0].message.content
+                            full_duty_body = (duty_text.strip() + extracted_from_imgs).strip()
+                            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+                            duties_sheet.append_row([duty_subject, duty_title, full_duty_body, now_str])
+                            st.success("🎉 تم نشر الواجب (مع قراءة الصور تلقائياً) بنجاح! سيظهر الآن لجميع الطلاب.")
                     else:
-                        st.warning("⚠️ يرجى كتابة عنوان ونص الواجب قبل النشر.")
+                        st.warning("⚠️ يرجى كتابة عنوان الواجب وإدخال نص أو إرفاق صورة واحدة على الأقل.")
             with tab2:
                 st.markdown("### قائمة الطلاب الذين تفاعلوا وحلوا الواجبات")
                 if st.button("🔄 تحديث البيانات"):
@@ -140,7 +145,7 @@ else:
                     duty_options = [f"{d['عنوان الواجب']} ({d['التاريخ']})" for d in sub_duties]
                     selected_duty_label = st.selectbox("اختر الواجب الذي تريد حله الآن:", duty_options)
                     selected_duty = sub_duties[duty_options.index(selected_duty_label)]
-                    st.warning(f"**نص الواجب المطلوب:**\n\n{selected_duty['نص الواجب']}")
+                    st.warning(f"**تفاصيل الواجب المطلوب:**\n\n{selected_duty['نص الواجب']}")
                     active_duty_context = f"\n[تنبيه: الطالب يحل الآن واجب الأستاذ الرسمي بعنوان: {selected_duty['عنوان الواجب']} ونصه: {selected_duty['نص الواجب']}. ناقشه خطوة بخطوة ولا تعطِ الحل الجاهز، وعندما يكمل الحل قيّم إجابته من 10]."
                 else:
                     st.info(f"لا يوجد واجب منشور حالياً لمادة {target_sub} من قبل الأستاذ.")
@@ -272,3 +277,4 @@ else:
                             pass
 
             st.session_state.messages.append({"role": "assistant", "content": reply})
+
