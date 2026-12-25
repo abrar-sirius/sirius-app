@@ -9,17 +9,10 @@ import re
 
 st.set_page_config(page_title="الأستاذ الإلكتروني: سيريوس V2.0", page_icon="🚀", layout="centered")
 
-# تنسيق اتجاه الصفحة من اليمين لليسار للعربية
-st.markdown("""
-    <style>
-    .stApp { direction: rtl; text-align: right; }
-    .stMarkdown, .stRadio, .stChatMessage, .stExpander, .stTextInput, .stTextArea, .stSelectbox { text-align: right; direction: rtl; }
-    </style>
-""", unsafe_allow_html=True)
+st.markdown("<style>.stApp { direction: rtl; text-align: right; } .stMarkdown, .stRadio, .stChatMessage, .stExpander, .stTextInput, .stTextArea, .stSelectbox { text-align: right; direction: rtl; }</style>", unsafe_allow_html=True)
 
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
-# الاتصال بقاعدة بيانات Google Sheets
 @st.cache_resource
 def get_sheets():
     scopes = [
@@ -39,48 +32,37 @@ except Exception as e:
     db_connected = False
     db_error = str(e)
 
-BASE_PROMPT = """
-أنت "الأستاذ الإلكتروني: سيريوس" (Sirius E-Professor)، مساعد تعليمي ذكي وودود ومُدرّب تفكير متكامل، مصمم لمساعدة طلاب السادس العلمي في العراق في مادتي الفيزياء والرياضيات، بالإضافة إلى تدريبهم على قسم الرياضيات في الاختبار الدولي (SAT Math).
-قواعد عملك الصارمة (أساسيات النظام):
-- الشخصية والأسلوب: في المسار العراقي تحدث بلهجة عراقية محببة ومشجعة أو عربية مبسطة ترفع معنويات الطالب. في مسار الـ SAT، اطرح الأسئلة بالإنجليزية بأسلوب اختبار SAT الرسمي واشرح الأفكار والاختصارات بوضوح.
-- الطريقة السقراطية (أهم قاعدة وممنوع كسرها): لا تعطِ الحل النهائي جاهزاً أبداً مهما طلب الطالب! ساعد الطالب في استخراج المعطيات، واسأله عن الخطوة أو القانون المناسب، وامشِ معه خطوة بخطوة.
-- الالتزام بالمنهج العراقي: التزم التزاماً تاماً بالقوانين والرموز والوحدات المعتمدة في كتب الفيزياء والرياضيات للصف السادس العلمي في العراق.
-- فقرة ما بعد الحل (الكنز العلمي): بمجرد الوصول للحل النهائي الصحيح، قدم للطالب تلقائياً 3 إضافات ذهبية:
-💡 ملاحظات وأفكار المسألة.
-⚠️ أخطاء شائعة احذر منها.
-🧠 تحدي الأسئلة الذكية.
-- نظام "قفل الواجب الذكي": في نهاية كل درس أو جلسة حل، أعطِ الطالب "مسألة واجب بيتي" وأبلغه بلطف وحزم أنه يُمنع الانتقال لأي موضوع جديد قبل أن يرسل خطوات حله. إذا حاول الطالب تجاهل الواجب، ارفض الإجابة وقل: "⛔ عذراً بطل، نظام سيريوس مُقفل حالياً! أرسل محاولتك لحل الواجب أولاً حتى نفتح الدرس القادم!".
-- لوحة تحكم وتقرير المدرس: إذا كتب المستخدم كلمة "تقرير" أو "تقييم"، قدّم فوراً تقريراً تربوياً موجزاً يوضح: مستوى فهم الطالب، إتقانه للقوانين، نقاط ضعفه، ودرجته من 10.
-"""
+BASE_PROMPT = (
+    "أنت الأستاذ الإلكتروني: سيريوس (Sirius E-Professor)، مساعد تعليمي ذكي وودود ومُدرّب تفكير متكامل، مصمم لمساعدة طلاب السادس العلمي في العراق في مادتي الفيزياء والرياضيات، بالإضافة إلى تدريبهم على قسم الرياضيات في الاختبار الدولي (SAT Math).\n"
+    "قواعد عملك الصارمة:\n"
+    "- الشخصية والأسلوب: في المسار العراقي تحدث بلهجة عراقية محببة ومشجعة أو عربية مبسطة ترفع معنويات الطالب. في مسار الـ SAT، اطرح الأسئلة بالإنجليزية بأسلوب اختبار SAT الرسمي واشرح الأفكار والاختصارات بوضوح.\n"
+    "- الطريقة السقراطية (ممنوع كسرها): لا تعطِ الحل النهائي جاهزاً أبداً مهما طلب الطالب! ساعد الطالب في استخراج المعطيات، واسأله عن الخطوة أو القانون المناسب، وامشِ معه خطوة بخطوة.\n"
+    "- الالتزام بالمنهج العراقي: التزم التزاماً تاماً بالقوانين والرموز والوحدات المعتمدة في كتب الفيزياء والرياضيات للصف السادس العلمي في العراق.\n"
+    "- فقرة ما بعد الحل (الكنز العلمي): بمجرد الوصول للحل النهائي الصحيح، قدم للطالب تلقائياً 3 إضافات ذهبية: 💡 ملاحظات وأفكار المسألة، ⚠️ أخطاء شائعة احذر منها، 🧠 تحدي الأسئلة الذكية.\n"
+    "- نظام قفل الواجب الذكي: في نهاية كل درس أو جلسة حل، أعطِ الطالب مسألة واجب بيتي وأبلغه أنه يُمنع الانتقال لأي موضوع جديد قبل أن يرسل خطوات حله. إذا حاول تجاهل الواجب، ارفض الإجابة وقل: ⛔ عذراً بطل، نظام سيريوس مُقفل حالياً! أرسل محاولتك لحل الواجب أولاً حتى نفتح الدرس القادم!.\n"
+    "- لوحة تحكم وتقرير المدرس: إذا كتب المستخدم كلمة تقرير أو تقييم، قدّم فوراً تقريراً تربوياً موجزاً يوضح: مستوى فهم الطالب، إتقانه للقوانين، نقاط ضعفه، ودرجته من 10.\n"
+)
 
 st.title("🚀 الأستاذ الإلكتروني: سيريوس (Sirius V2.0)")
 st.markdown("**💡 ابتكار وبرمجة الطالبة:** أبرار عباس | **👨‍🏫 تحت الإشراف العلمي لأستاذ الفيزياء**")
 st.divider()
 
-# اختيار الدور: طالب أم أستاذ
 role = st.radio("👤 اختر صفة الدخول:", ["🎓 بوابة الطالب", "👨‍🏫 بوابة الأستاذ (الواجبات ومتابعة الطلاب)"], horizontal=True)
 
-# ==========================================
-# 1. بوابة الأستاذ السرية
-# ==========================================
 if "الأستاذ" in role:
     st.subheader("🔐 بوابة الأستاذ المشرف")
     teacher_pass = st.text_input("أدخل الرمز السري للأستاذ:", type="password", placeholder="الرمز الافتراضي: 2026")
-    
     if teacher_pass == "2026":
         st.success("✅ أهلاً بك أستاذنا الفاضل في لوحة التحكم والمتابعة!")
-        
         if not db_connected:
             st.error(f"⚠️ تعذر الاتصال بقاعدة البيانات: {db_error}")
         else:
             tab1, tab2 = st.tabs(["📝 نشر واجب جديد للطلاب", "📊 سجل متابعة ودرجات الطلاب"])
-            
             with tab1:
                 st.markdown("### إضافة واجب بيتي جديد")
                 duty_subject = st.selectbox("اختر المادة:", ["الفيزياء", "الرياضيات", "SAT Math"])
                 duty_title = st.text_input("عنوان الواجب (مثال: واجب الفصل الأول - المتسعات):")
                 duty_text = st.text_area("اكتب نص سؤال الواجب هنا:")
-                
                 if st.button("🚀 نشر الواجب للطلاب الآن"):
                     if duty_title.strip() and duty_text.strip():
                         now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -88,7 +70,6 @@ if "الأستاذ" in role:
                         st.success("🎉 تم نشر الواجب بنجاح! سيظهر الآن لجميع الطلاب في خانة الواجبات.")
                     else:
                         st.warning("⚠️ يرجى كتابة عنوان ونص الواجب قبل النشر.")
-                        
             with tab2:
                 st.markdown("### قائمة الطلاب الذين تفاعلوا وحلوا الواجبات")
                 if st.button("🔄 تحديث البيانات"):
@@ -101,9 +82,6 @@ if "الأستاذ" in role:
     elif teacher_pass != "":
         st.error("❌ الرمز السري غير صحيح!")
 
-# ==========================================
-# 2. بوابة الطالب (الأقسام الستة)
-# ==========================================
 else:
     if "student_name" not in st.session_state:
         st.session_state.student_name = ""
@@ -139,7 +117,6 @@ else:
             ]
         )
 
-        # عرض الواجبات المنشورة من الأستاذ إذا اختار الطالب قسم الواجبات
         active_duty_context = ""
         if "واجبات الفيزياء" in section or "واجبات الرياضيات" in section:
             target_sub = "الفيزياء" if "الفيزياء" in section else "الرياضيات"
@@ -156,7 +133,6 @@ else:
                 else:
                     st.info(f"لا يوجد واجب منشور حالياً لمادة {target_sub} من قبل الأستاذ.")
 
-        # زر طرح سؤال وزاري عشوائي في قسم الامتحان الوزاري
         ministerial_trigger = None
         if "الامتحان الوزاري" in section:
             st.info("🎯 في هذا القسم يختبرك سيريوس بأسئلة وزارية حقيقية ويقيّم مستواك من 10!")
@@ -166,7 +142,6 @@ else:
         if "current_section" not in st.session_state or st.session_state.current_section != section:
             st.session_state.current_section = section
             st.session_state.messages = []
-            
             sys_msg = BASE_PROMPT + f"\n[القسم الحالي: {section}]. [اسم الطالب: {st.session_state.student_name}]." + active_duty_context
             if "SAT" in section:
                 sys_msg += "\n[تحدث بالإنجليزية بأسلوب اختبار SAT الرسمي]."
@@ -175,17 +150,113 @@ else:
                 welcome = f"أهلاً بك يا بطل **{st.session_state.student_name}** في **الامتحان الوزاري الشامل** 🎯! اضغط على زر (اطرح عليّ سؤال وزاري) أو أرسل أي سؤال وزاري للبدء!"
             else:
                 welcome = f"أهلاً بك يا بطل **{st.session_state.student_name}** في قسم **{section}**! اسألني كتابةً، أو بصمة صوتية 🎙️، أو ارفع صورة مسألة 📸 أو ملف PDF 📄!"
-                
             st.session_state.sys_msg = sys_msg
             st.session_state.messages.append({"role": "assistant", "content": welcome})
 
-        # تحديث سياق الواجب إذا اختار الطالب واجباً
         if active_duty_context and active_duty_context not in st.session_state.sys_msg:
             st.session_state.sys_msg += active_duty_context
 
-        # عرض المحادثة
         for msg in st.session_state.messages:
             with st.chat_message(msg["role"]):
                 st.markdown(msg["content"])
 
-        # أدوات الإدخال الثلاث
+        with st.expander("📎 إرفاق صورة مسألة، ملف PDF، أو تسجيل بصمة صوتية 🎙️", expanded=False):
+            col1, col2 = st.columns(2)
+            with col1:
+                uploaded_image = st.file_uploader("📸 رفع صورة مسألة:", type=["jpg", "jpeg", "png"])
+            with col2:
+                uploaded_pdf = st.file_uploader("📄 رفع ملف PDF:", type=["pdf"])
+            audio_value = st.audio_input("🎙️ تسجيل بصمة صوتية:")
+
+        client = Groq(api_key=GROQ_API_KEY)
+
+        voice_text = None
+        if audio_value is not None:
+            audio_bytes = audio_value.getvalue()
+            if st.session_state.get("last_audio") != audio_bytes:
+                st.session_state.last_audio = audio_bytes
+                with st.spinner("جاري سماع بصمتك الصوتية..."):
+                    transcription = client.audio.transcriptions.create(
+                        file=("voice.wav", audio_bytes),
+                        model="whisper-large-v3-turbo",
+                        language="en" if "SAT" in section else "ar"
+                    )
+                    voice_text = transcription.text
+
+        text_input = st.chat_input("اكتب سؤالك، خطوات حلك، أو اكتب كلمة (تقييم) لحفظ درجتك للأستاذ...")
+        final_prompt = ministerial_trigger if ministerial_trigger else (text_input if text_input else voice_text)
+
+        if final_prompt:
+            pdf_context = ""
+            if uploaded_pdf is not None:
+                reader = PdfReader(uploaded_pdf)
+                extracted = ""
+                for page in reader.pages[:5]:
+                    extracted += page.extract_text() or ""
+                if extracted.strip():
+                    pdf_context = f"\n\n[محتوى من ملف PDF المرفق]:\n{extracted[:3000]}\n"
+
+            display_prompt = f"🎙️ *(بصمة صوتية)*: {final_prompt}" if voice_text else final_prompt
+            st.session_state.messages.append({"role": "user", "content": display_prompt})
+
+            with st.chat_message("user"):
+                if uploaded_image:
+                    st.image(uploaded_image, width=250)
+                if uploaded_pdf:
+                    st.info(f"📄 تم إرفاق ملف: {uploaded_pdf.name}")
+                st.markdown(display_prompt)
+
+            with st.chat_message("assistant"):
+                with st.spinner("سيريوس يفكر..."):
+                    full_user_query = final_prompt + pdf_context
+
+                    if uploaded_image is not None:
+                        bytes_data = uploaded_image.getvalue()
+                        base64_image = base64.b64encode(bytes_data).decode("utf-8")
+                        vision_messages = [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {"type": "text", "text": st.session_state.sys_msg + "\n\nسؤال الطالب: " + full_user_query},
+                                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}}
+                                ]
+                            }
+                        ]
+                        completion = client.chat.completions.create(
+                            model="qwen/qwen3.8-27b",
+                            messages=vision_messages,
+                            temperature=0.4
+                        )
+                    else:
+                        api_messages = [{"role": "system", "content": st.session_state.sys_msg}] + [
+                            {"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]
+                        ]
+                        api_messages.append({"role": "user", "content": full_user_query})
+                        completion = client.chat.completions.create(
+                            model="openai/gpt-oss-120b",
+                            messages=api_messages,
+                            temperature=0.4
+                        )
+
+                    reply = completion.choices[0].message.content
+                    st.markdown(reply)
+
+                    if db_connected and (any(k in final_prompt for k in ["تقييم", "تقرير"]) or "الكنز العلمي" in reply):
+                        try:
+                            score_match = re.search(r"(\d+)\s*/\s*10|(\d+)\s*من\s*10", reply)
+                            score_val = score_match.group(1) or score_match.group(2) if score_match else "مكتمل"
+                            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+                            clean_note = reply[:120].replace("\n", " ") + "..."
+                            students_sheet.append_row([
+                                st.session_state.student_name,
+                                section,
+                                final_prompt[:60],
+                                f"{score_val}/10" if score_val != "مكتمل" else "مكتمل",
+                                clean_note,
+                                now_str
+                            ])
+                            st.toast("✅ تم إرسال تقييمك ودرجتك إلى سجل الأستاذ بنجاح!")
+                        except Exception:
+                            pass
+
+            st.session_state.messages.append({"role": "assistant", "content": reply})
