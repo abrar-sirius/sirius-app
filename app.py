@@ -55,14 +55,12 @@ if "الأستاذ" in role:
         st.error(f"⚠️ تعذر الاتصال بقاعدة البيانات: {db_error}")
     else:
         t_mode = st.radio("اختر الإجراء:", ["🔑 تسجيل دخول أستاذ", "➕ إنشاء حساب أستاذ جديد"], horizontal=True)
-        
         if "إنشاء" in t_mode:
             st.markdown("### 📝 تسجيل أستاذ جديد في المنصة")
             new_t_name = st.text_input("1️⃣ الاسم الكامل للأستاذ (مثال: أ. علي حسن):")
             new_t_sub = st.selectbox("2️⃣ المادة الدراسية:", ["الفيزياء", "الرياضيات", "SAT Math"])
             new_t_code = st.text_input("3️⃣ اختر كود صف خاص بطلابك (مثال: ALI-2026):").strip().upper()
             new_t_pass = st.text_input("4️⃣ اختر رمزاً سرياً لدخولك الخاص:", type="password").strip()
-            
             if st.button("🚀 إنشاء حسابي الآن"):
                 if new_t_name.strip() and new_t_code and new_t_pass:
                     existing = teachers_sheet.get_all_records()
@@ -79,7 +77,6 @@ if "الأستاذ" in role:
             teacher_pass = st.text_input("أدخل رمزك السري:", type="password", placeholder="أدخل الرمز السري الخاص بك...")
             all_teachers = teachers_sheet.get_all_records()
             matched_teacher = next((t for t in all_teachers if str(t.get("الرمز السري", "")).strip() == teacher_pass), None)
-            
             if teacher_pass == "ABRAR2026":
                 st.success("👑 أهلاً بكِ **أبرار عباس (المطورة والمديرة العامة للمنصة)**!")
                 st.markdown("### 📋 جميع الأساتذة المسجلين في المنصة:")
@@ -105,14 +102,7 @@ if "الأستاذ" in role:
                                     client_v = Groq(api_key=GROQ_API_KEY)
                                     for idx, img_f in enumerate(duty_images, 1):
                                         b64 = base64.b64encode(img_f.getvalue()).decode("utf-8")
-                                        res = client_v.chat.completions.create(
-                                            model="qwen/qwen3.8-27b",
-                                            messages=[{"role": "user", "content": [
-                                                {"type": "text", "text": "استخرج نص ومعطيات المسألة الرياضية أو الفيزيائية الموجودة في هذه الصورة بدقة كاملة باللغة العربية:"},
-                                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
-                                            ]}],
-                                            temperature=0.2
-                                        )
+                                        res = client_v.chat.completions.create(model="qwen/qwen3.8-27b", messages=[{"role": "user", "content": [{"type": "text", "text": "استخرج نص ومعطيات المسألة الرياضية أو الفيزيائية الموجودة في هذه الصورة بدقة كاملة باللغة العربية:"}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}], temperature=0.2)
                                         extracted_from_imgs += f"\n\n[محتوى صورة الواجب رقم {idx}]:\n" + res.choices[0].message.content
                                 full_duty_body = (duty_text.strip() + extracted_from_imgs).strip()
                                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -132,6 +122,7 @@ if "الأستاذ" in role:
                         st.info(f"لا توجد سجلات طلاب لكود `{class_code}` بعد. أعطِ طلابك الكود `{class_code}` ليسجلوا به!")
             elif teacher_pass != "":
                 st.error("❌ الرمز السري غير صحيح!")
+
 
 else:
     if "student_name" not in st.session_state:
