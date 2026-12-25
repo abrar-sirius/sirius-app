@@ -34,8 +34,6 @@ if "uploaded_creds" in st.session_state:
     except Exception as e:
         db_error = str(e)
 
- 
-
 BASE_PROMPT = (
     "أنت الأستاذ الإلكتروني: سيريوس (Sirius E-Professor)، مساعد تعليمي ذكي وودود ومُدرّب تفكير متكامل، مصمم لمساعدة طلاب السادس العلمي في العراق في مادتي الفيزياء والرياضيات، بالإضافة إلى تدريبهم على قسم الرياضيات في الاختبار الدولي (SAT Math).\n"
     "قواعد عملك الصارمة:\n"
@@ -59,14 +57,13 @@ if "الأستاذ" in role:
     if teacher_pass == "2026":
         st.success("✅ أهلاً بك أستاذنا الفاضل في لوحة التحكم والمتابعة!")
         if not db_connected:
-                st.warning("📂 ارفعي ملف الربط الأصلي (JSON) من مجلد Downloads مرة واحدة لتفعيل قاعدة البيانات:")
+            st.warning("📂 ارفعي ملف الربط الأصلي (JSON) من مجلد Downloads مرة واحدة لتفعيل قاعدة البيانات:")
             json_file = st.file_uploader("اختاري ملف sirius-db-...json:", type=["json"])
             if json_file is not None:
                 st.session_state["uploaded_creds"] = json.load(json_file)
                 st.rerun()
             if db_error:
                 st.error(f"⚠️ خطأ: {db_error}")
-
         else:
             tab1, tab2 = st.tabs(["📝 نشر واجب جديد للطلاب", "📊 سجل متابعة ودرجات الطلاب"])
             with tab1:
