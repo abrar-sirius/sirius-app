@@ -388,6 +388,8 @@ else:
                         completion = client.chat.completions.create(model="openai/gpt-oss-120b", messages=api_messages, temperature=0.4)
 
                     reply = completion.choices[0].message.content
+                    reply = reply.replace(r"\(", "$").replace(r"\)", "$").replace(r"\[", "$$").replace(r"\]", "$$")
+
                     st.markdown(reply)
 
                     score_match = re.search(r"(\d+)\s*/\s*10|(\d+)\s*من\s*10", reply)
