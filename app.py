@@ -388,7 +388,14 @@ else:
                         completion = client.chat.completions.create(model="openai/gpt-oss-120b", messages=api_messages, temperature=0.4)
 
                     reply = completion.choices[0].message.content
-                    reply = reply.replace(r"\(", "$").replace(r"\)", "$").replace(r"\[", "$$").replace(r"\]", "$$")
+                    for old, new in [(r"\Omega", "Ω"), (r"\Delta", "Δ"), (r"\mu", "μ"), (r"\times", "×"), (r"\div", "÷"), (r"\pm", "±"), (r"\sqrt", "√")]:
+                        reply = reply.replace(old, new)
+
+                    reply = re.sub(r"\\(?:text|mathbf|mathrm)\{([^}]*)\}", r"\1", reply)
+                    for ch in [r"\(", r"\)", r"\[", r"\]", "$", "{", "}"]:
+                        reply = reply.replace(ch, "")
+  
+
 
                     st.markdown(reply)
 
