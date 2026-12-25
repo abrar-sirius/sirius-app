@@ -10,6 +10,20 @@ import json
 import random
 
 st.set_page_config(page_title="سيريوس", page_icon="✨", layout="centered")
+f_link = "https:" + "//fonts." + "googleapis" + ".com/css2?family=Tajawal:wght@500;700&display=swap"
+st.markdown(f'<link href="{f_link}" rel="stylesheet">', unsafe_allow_html=True)
+st.markdown("""
+<style>
+html, body, [class*="css"], .stApp, button, input, textarea, select, p, label, div {
+    font-family: 'Tajawal', sans-serif !important;
+    font-weight: 500 !important;
+}
+h1, h2, h3, strong, b {
+    font-family: 'Tajawal', sans-serif !important;
+    font-weight: 700 !important;
+}
+</style>
+""", unsafe_allow_html=True)
 
 st.markdown("""
 <style>
