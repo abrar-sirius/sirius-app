@@ -132,6 +132,7 @@ if "الأستاذ" in role:
                         st.info(f"لا توجد سجلات طلاب لكود `{class_code}` بعد. أعطِ طلابك الكود `{class_code}` ليسجلوا به!")
             elif teacher_pass != "":
                 st.error("❌ الرمز السري غير صحيح!")
+
 else:
     if "student_name" not in st.session_state:
         st.session_state.student_name = ""
