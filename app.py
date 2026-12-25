@@ -14,6 +14,13 @@ st.markdown("<style>.stApp { direction: rtl; text-align: right; } .stMarkdown, .
 
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
+# قاموس أكواد المدرسين: الرمز السري -> (اسم الأستاذ، كود الصف الخاص به)
+TEACHER_CODES = {
+    "2026": ("أستاذ الفيزياء المشرف", "PHY-2026"),
+    "MATH26": ("أستاذ الرياضيات", "MATH-2026"),
+    "SAT26": ("أستاذ SAT Math", "SAT-2026")
+}
+
 @st.cache_resource
 def get_sheets():
     p = "https" + "://"
@@ -51,20 +58,21 @@ role = st.radio("👤 اختر صفة الدخول:", ["🎓 بوابة الطا
 
 if "الأستاذ" in role:
     st.subheader("🔐 بوابة الأستاذ المشرف")
-    teacher_pass = st.text_input("أدخل الرمز السري للأستاذ:", type="password", placeholder="الرمز الافتراضي: 2026")
-    if teacher_pass == "2026":
-        st.success("✅ أهلاً بك أستاذنا الفاضل في لوحة التحكم والمتابعة!")
+    teacher_pass = st.text_input("أدخل الرمز السري الخاص بك:", type="password", placeholder="أدخل رمز الأستاذ السري...")
+    if teacher_pass in TEACHER_CODES:
+        teacher_name, class_code = TEACHER_CODES[teacher_pass]
+        st.success(f"✅ أهلاً بك **{teacher_name}**! كود صفك الخاص للطلاب هو: **`{class_code}`**")
         if not db_connected:
             st.error(f"⚠️ تعذر الاتصال بقاعدة البيانات: {db_error}")
         else:
-            tab1, tab2 = st.tabs(["📝 نشر واجب جديد للطلاب", "📊 سجل متابعة ودرجات الطلاب"])
+            tab1, tab2 = st.tabs(["📝 نشر واجب جديد لطلابي", "📊 سجل متابعة ودرجات طلابي"])
             with tab1:
-                st.markdown("### إضافة واجب بيتي جديد (كتابةً أو بصور متعددة)")
+                st.markdown(f"### إضافة واجب بيتي جديد (تحت كود: `{class_code}`)")
                 duty_subject = st.selectbox("اختر المادة:", ["الفيزياء", "الرياضيات", "SAT Math"])
                 duty_title = st.text_input("عنوان الواجب (مثال: واجب الفصل الأول - المتسعات):")
                 duty_text = st.text_area("اكتب نص سؤال الواجب (أو ملاحظاتك حول الصور المرفقة):")
                 duty_images = st.file_uploader("📸 إرفاق صور الواجب (يمكنك اختيار أكثر من صورة):", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
-                if st.button("🚀 نشر الواجب للطلاب الآن"):
+                if st.button("🚀 نشر الواجب لطلابي الآن"):
                     if duty_title.strip() and (duty_text.strip() or duty_images):
                         with st.spinner("جاري تجهيز ونشر الواجب..."):
                             extracted_from_imgs = ""
@@ -83,42 +91,48 @@ if "الأستاذ" in role:
                                     extracted_from_imgs += f"\n\n[محتوى صورة الواجب رقم {idx}]:\n" + res.choices[0].message.content
                             full_duty_body = (duty_text.strip() + extracted_from_imgs).strip()
                             now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-                            duties_sheet.append_row([duty_subject, duty_title, full_duty_body, now_str])
-                            st.success("🎉 تم نشر الواجب (مع قراءة الصور تلقائياً) بنجاح! سيظهر الآن لجميع الطلاب.")
+                            duties_sheet.append_row([duty_subject, duty_title, full_duty_body, now_str, class_code])
+                            st.success(f"🎉 تم نشر الواجب بنجاح لطلاب الكود `{class_code}`!")
                     else:
                         st.warning("⚠️ يرجى كتابة عنوان الواجب وإدخال نص أو إرفاق صورة واحدة على الأقل.")
             with tab2:
-                st.markdown("### قائمة الطلاب الذين تفاعلوا وحلوا الواجبات")
+                st.markdown(f"### سجل الطلاب المسجلين بكودك (`{class_code}`)")
                 if st.button("🔄 تحديث البيانات"):
                     st.rerun()
-                records = students_sheet.get_all_records()
-                if records:
-                    st.dataframe(records, use_container_width=True)
+                all_records = students_sheet.get_all_records()
+                my_records = [r for r in all_records if str(r.get("كود الأستاذ", "")).strip().upper() == class_code]
+                if my_records:
+                    st.dataframe(my_records, use_container_width=True)
                 else:
-                    st.info("لا توجد سجلات طلاب مسجلة بعد. ستظهر هنا تلقائياً بمجرد دخول الطلاب وحلهم للمسائل!")
+                    st.info(f"لا توجد سجلات طلاب لكود `{class_code}` بعد. أعطِ طلابك الكود `{class_code}` ليسجلوا به!")
     elif teacher_pass != "":
         st.error("❌ الرمز السري غير صحيح!")
 
 else:
     if "student_name" not in st.session_state:
         st.session_state.student_name = ""
+    if "student_code" not in st.session_state:
+        st.session_state.student_code = ""
 
     if not st.session_state.student_name:
-        st.info("👋 أهلاً بك يا بطل! سجّل اسمك الثلاثي للبدء وحفظ درجاتك وتقييمك للأستاذ:")
-        name_input = st.text_input("اكتب اسمك الثلاثي هنا:")
+        st.info("👋 أهلاً بك يا بطل! سجّل اسمك الثلاثي وكود أستاذك (أو اكتب كلمة: عام) للبدء:")
+        name_input = st.text_input("1️⃣ اكتب اسمك الثلاثي هنا:")
+        code_input = st.text_input("2️⃣ اكتب كود أستاذك (مثال: PHY-2026) أو اكتب (عام):", value="عام")
         if st.button("🚀 ابدأ الدراسة الآن"):
             if name_input.strip():
                 st.session_state.student_name = name_input.strip()
+                st.session_state.student_code = code_input.strip().upper() if code_input.strip() else "عام"
                 st.rerun()
             else:
                 st.warning("⚠️ يرجى كتابة اسمك أولاً.")
     else:
         col_name, col_out = st.columns([3, 1])
         with col_name:
-            st.success(f"🎓 الطالب المسجل: **{st.session_state.student_name}**")
+            st.success(f"🎓 الطالب: **{st.session_state.student_name}** | 🏷️ كود الصف: **`{st.session_state.student_code}`**")
         with col_out:
-            if st.button("تغيير الاسم"):
+            if st.button("تغيير البيانات"):
                 st.session_state.student_name = ""
+                st.session_state.student_code = ""
                 st.session_state.messages = []
                 st.rerun()
 
@@ -137,10 +151,13 @@ else:
         active_duty_context = ""
         if "واجبات الفيزياء" in section or "واجبات الرياضيات" in section:
             target_sub = "الفيزياء" if "الفيزياء" in section else "الرياضيات"
-            st.markdown(f"### 📌 الواجبات المنشورة لمادة {target_sub}:")
+            st.markdown(f"### 📌 الواجبات المنشورة لمادة {target_sub} (كود الصف: `{st.session_state.student_code}`):")
             if db_connected:
                 all_duties = duties_sheet.get_all_records()
-                sub_duties = [d for d in all_duties if d.get("المادة") == target_sub]
+                sub_duties = [
+                    d for d in all_duties
+                    if d.get("المادة") == target_sub and str(d.get("كود الأستاذ", "")).strip().upper() == st.session_state.student_code
+                ]
                 if sub_duties:
                     duty_options = [f"{d['عنوان الواجب']} ({d['التاريخ']})" for d in sub_duties]
                     selected_duty_label = st.selectbox("اختر الواجب الذي تريد حله الآن:", duty_options)
@@ -148,7 +165,7 @@ else:
                     st.warning(f"**تفاصيل الواجب المطلوب:**\n\n{selected_duty['نص الواجب']}")
                     active_duty_context = f"\n[تنبيه: الطالب يحل الآن واجب الأستاذ الرسمي بعنوان: {selected_duty['عنوان الواجب']} ونصه: {selected_duty['نص الواجب']}. ناقشه خطوة بخطوة ولا تعطِ الحل الجاهز، وعندما يكمل الحل قيّم إجابته من 10]."
                 else:
-                    st.info(f"لا يوجد واجب منشور حالياً لمادة {target_sub} من قبل الأستاذ.")
+                    st.info(f"لا يوجد واجب منشور حالياً لمادة {target_sub} لكود الصف `{st.session_state.student_code}`.")
 
         ministerial_trigger = None
         if "الامتحان الوزاري" in section:
@@ -270,11 +287,11 @@ else:
                                 final_prompt[:60],
                                 f"{score_val}/10" if score_val != "مكتمل" else "مكتمل",
                                 clean_note,
-                                now_str
+                                now_str,
+                                st.session_state.student_code
                             ])
-                            st.toast("✅ تم إرسال تقييمك ودرجتك إلى سجل الأستاذ بنجاح!")
+                            st.toast("✅ تم إرسال تقييمك ودرجتك إلى سجل أستاذك بنجاح!")
                         except Exception:
                             pass
 
             st.session_state.messages.append({"role": "assistant", "content": reply})
-
