@@ -144,29 +144,31 @@ BASE_PROMPT = (
     "- لوحة تحكم وتقرير المدرس: إذا كتب المستخدم كلمة تقرير أو تقييم، قدّم فوراً تقريراً تربوياً موجزاً يوضح: مستوى فهم الطالب، إتقانه للقوانين، نقاط ضعفه، ودرجته من 10.\n"
 )
 
-with st.sidebar:
-    st.markdown("## ✨ عن منصة سيريوس")
-    st.info("منصة تعليمية ذكية تعتمد أسلوب التفكير السقراطي لتأهيل طلبة السادس العلمي واختبار SAT Math الدولي.")
-    st.markdown("**💡 ابتكار وبرمجة:** الطالبة أبرار عباس")
-    st.markdown("**👨‍🏫 الإشراف العلمي:** الأستاذ إيهاب ناظم")
-    st.divider()
-    if db_connected:
-        st.markdown("### 📊 إحصائيات المنصة الحية")
-        try:
-            st.metric("👨‍🏫 الأساتذة المسجلون", len(teachers_sheet.get_all_records()))
-            st.metric("🎓 جلسات الطلاب المقيّمة", len(students_sheet.get_all_records()))
-        except Exception:
-            pass
-    st.divider()
-    st.caption("✨ سيريوس — نحو تفوق بلا حدود")
+t_count = 0
+s_count = 0
+if db_connected:
+    try:
+        t_count = len(teachers_sheet.get_all_records())
+        s_count = len(students_sheet.get_all_records())
+    except Exception:
+        pass
 
-st.markdown("""
+st.markdown(f"""
 <div class="sirius-hero">
     <h1>✨ سيريوس</h1>
     <div class="sirius-slogan">« مهما كان حلمك بعيداً وأكبر منك، اسعَ من أجله مهما كانت الظروف تعيقك »</div>
     <p class="sirius-credits">ابتكار وبرمجة الطالبة: أبرار عباس &nbsp;|&nbsp; تحت الإشراف العلمي للأستاذ: إيهاب ناظم</p>
+    <div style="margin-top: 1rem; display: flex; justify-content: center; gap: 1.2rem; flex-wrap: wrap;">
+        <span style="background: rgba(255,255,255,0.12); padding: 0.4rem 1.1rem; border-radius: 12px; color: #E1F2FA; font-size: 0.92rem; border: 1px solid rgba(152,213,238,0.35);">
+            👨‍🏫 الأساتذة المسجلون: <strong style="color: #ffffff;">{t_count}</strong>
+        </span>
+        <span style="background: rgba(255,255,255,0.12); padding: 0.4rem 1.1rem; border-radius: 12px; color: #E1F2FA; font-size: 0.92rem; border: 1px solid rgba(152,213,238,0.35);">
+            🎓 جلسات الطلاب المقيّمة: <strong style="color: #ffffff;">{s_count}</strong>
+        </span>
+    </div>
 </div>
 """, unsafe_allow_html=True)
+
 role = st.radio("👤 اختر صفة الدخول:", ["🎓 بوابة الطالب", "👨‍🏫 بوابة الأستاذ (الواجبات ومتابعة الطلاب)"], horizontal=True)
 
 if "الأستاذ" in role:
