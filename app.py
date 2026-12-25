@@ -7,10 +7,90 @@ from google.oauth2.service_account import Credentials
 from datetime import datetime
 import re
 import json
+import random
 
-st.set_page_config(page_title="الأستاذ الإلكتروني: سيريوس V2.0", page_icon="🚀", layout="centered")
+st.set_page_config(page_title="سيريوس", page_icon="✨", layout="centered")
 
-st.markdown("<style>.stApp { direction: rtl; text-align: right; } .stMarkdown, .stRadio, .stChatMessage, .stExpander, .stTextInput, .stTextArea, .stSelectbox { text-align: right; direction: rtl; }</style>", unsafe_allow_html=True)
+st.markdown("""
+<style>
+html, body, [class*="css"], .stApp {
+    font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif !important;
+    direction: rtl;
+    text-align: right;
+}
+.stApp {
+    background: linear-gradient(180deg, #E1F2FA 0%, #98D5EE 50%, #4FB3DA 100%);
+}
+.main .block-container {
+    background-color: rgba(255, 255, 255, 0.95);
+    padding: 2.2rem 2.5rem;
+    border-radius: 24px;
+    box-shadow: 0 12px 35px rgba(4, 32, 46, 0.18);
+    border: 1px solid #98D5EE;
+    margin-top: 1.5rem;
+    margin-bottom: 2rem;
+}
+.sirius-hero {
+    background: linear-gradient(135deg, #04202E 0%, #0A3C55 45%, #0F5E83 80%, #1786B4 100%);
+    color: #ffffff;
+    padding: 2rem 1.5rem;
+    border-radius: 20px;
+    text-align: center;
+    margin-bottom: 1.4rem;
+    box-shadow: 0 8px 25px rgba(4, 32, 46, 0.3);
+    border: 1px solid #4FB3DA;
+}
+.sirius-hero h1 {
+    color: #ffffff !important;
+    font-size: 2.6rem !important;
+    font-weight: 900 !important;
+    margin: 0 0 0.6rem 0 !important;
+    text-shadow: 0 2px 12px rgba(152, 213, 238, 0.6);
+}
+.sirius-slogan {
+    color: #E1F2FA !important;
+    font-size: 1.05rem !important;
+    font-weight: 600 !important;
+    margin: 0 0 1rem 0 !important;
+    padding: 0.55rem 1.2rem;
+    background: rgba(255, 255, 255, 0.09);
+    border-radius: 12px;
+    display: inline-block;
+}
+.sirius-credits {
+    color: #98D5EE !important;
+    font-size: 0.92rem !important;
+    font-weight: 700 !important;
+    margin: 0.4rem 0 0 0 !important;
+}
+.stButton > button {
+    background: linear-gradient(135deg, #0A3C55 0%, #1786B4 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 14px !important;
+    padding: 0.6rem 1.5rem !important;
+    font-weight: 700 !important;
+    font-size: 1rem !important;
+    transition: all 0.25s ease !important;
+    box-shadow: 0 4px 14px rgba(10, 60, 85, 0.25) !important;
+}
+.stButton > button:hover {
+    background: linear-gradient(135deg, #04202E 0%, #0F5E83 100%) !important;
+    transform: translateY(-2px) !important;
+}
+.stTextInput > div > div > input, .stTextArea textarea, .stSelectbox > div > div {
+    border-radius: 12px !important;
+    border: 1.5px solid #4FB3DA !important;
+    background-color: #F8FCFE !important;
+    text-align: right !important;
+    direction: rtl !important;
+}
+.stMarkdown, .stRadio, .stChatMessage, .stExpander, .stTextInput, .stTextArea, .stSelectbox {
+    text-align: right;
+    direction: rtl;
+}
+</style>
+""", unsafe_allow_html=True)
 
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
@@ -32,6 +112,13 @@ except Exception as e:
     db_connected = False
     db_error = str(e)
 
+MOTIVATIONAL_QUOTES = [
+    "✨ سيريوس هو ألمع نجم في السماء، وأنت قادر على أن تكون ألمع نجم في قاعة الامتحان!",
+    "🚀 كل مسألة صعبة تحلّها اليوم هي خطوة تقرّبك من حلمك الكبير!",
+    "💡 لا تخف من الخطأ أثناء التدريب؛ الأخطاء هي سلّم الوصول إلى الـ 100!",
+    "🌟 العظمة تُصنع بالإصرار؛ استمر يا بطل فالمستقبل ينتظرك!"
+]
+
 BASE_PROMPT = (
     "أنت الأستاذ الإلكتروني: سيريوس (Sirius E-Professor)، مساعد تعليمي ذكي وودود ومُدرّب تفكير متكامل، مصمم لمساعدة طلاب السادس العلمي في العراق في مادتي الفيزياء والرياضيات، بالإضافة إلى تدريبهم على قسم الرياضيات في الاختبار الدولي (SAT Math).\n"
     "قواعد عملك الصارمة:\n"
@@ -43,10 +130,29 @@ BASE_PROMPT = (
     "- لوحة تحكم وتقرير المدرس: إذا كتب المستخدم كلمة تقرير أو تقييم، قدّم فوراً تقريراً تربوياً موجزاً يوضح: مستوى فهم الطالب، إتقانه للقوانين، نقاط ضعفه، ودرجته من 10.\n"
 )
 
-st.title("🚀 الأستاذ الإلكتروني: سيريوس (Sirius V2.0)")
-st.markdown("**💡 ابتكار وبرمجة الطالبة:** أبرار عباس | **👨‍🏫 تحت الإشراف العلمي لأستاذ الفيزياء**")
-st.divider()
+with st.sidebar:
+    st.markdown("## ✨ عن منصة سيريوس")
+    st.info("منصة تعليمية ذكية تعتمد أسلوب التفكير السقراطي لتأهيل طلبة السادس العلمي واختبار SAT Math الدولي.")
+    st.markdown("**💡 ابتكار وبرمجة:** الطالبة أبرار عباس")
+    st.markdown("**👨‍🏫 الإشراف العلمي:** الأستاذ إيهاب ناظم")
+    st.divider()
+    if db_connected:
+        st.markdown("### 📊 إحصائيات المنصة الحية")
+        try:
+            st.metric("👨‍🏫 الأساتذة المسجلون", len(teachers_sheet.get_all_records()))
+            st.metric("🎓 جلسات الطلاب المقيّمة", len(students_sheet.get_all_records()))
+        except Exception:
+            pass
+    st.divider()
+    st.caption("✨ سيريوس — نحو تفوق بلا حدود")
 
+st.markdown("""
+<div class="sirius-hero">
+    <h1>✨ سيريوس</h1>
+    <div class="sirius-slogan">« مهما كان حلمك بعيداً وأكبر منك، اسعَ من أجله مهما كانت الظروف تعيقك »</div>
+    <p class="sirius-credits">ابتكار وبرمجة الطالبة: أبرار عباس &nbsp;|&nbsp; تحت الإشراف العلمي للأستاذ: إيهاب ناظم</p>
+</div>
+""", unsafe_allow_html=True)
 role = st.radio("👤 اختر صفة الدخول:", ["🎓 بوابة الطالب", "👨‍🏫 بوابة الأستاذ (الواجبات ومتابعة الطلاب)"], horizontal=True)
 
 if "الأستاذ" in role:
@@ -70,6 +176,7 @@ if "الأستاذ" in role:
                         st.error("⚠️ هذا الرمز السري مستخدم، يرجى اختيار رمز سري آخر.")
                     else:
                         teachers_sheet.append_row([new_t_name.strip(), new_t_pass, new_t_code, new_t_sub])
+                        st.balloons()
                         st.success(f"🎉 تم إنشاء حسابك بنجاح يا **{new_t_name}**! كود طلابك هو **`{new_t_code}`**. انتقل الآن إلى (تسجيل دخول أستاذ) للدخول.")
                 else:
                     st.warning("⚠️ يرجى ملء جميع الحقول الأربعة.")
@@ -107,6 +214,7 @@ if "الأستاذ" in role:
                                 full_duty_body = (duty_text.strip() + extracted_from_imgs).strip()
                                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
                                 duties_sheet.append_row([duty_subject, duty_title, full_duty_body, now_str, class_code])
+                                st.balloons()
                                 st.success(f"🎉 تم نشر الواجب بنجاح لطلاب الكود `{class_code}`!")
                         else:
                             st.warning("⚠️ يرجى كتابة عنوان الواجب وإدخال نص أو إرفاق صورة واحدة على الأقل.")
@@ -122,26 +230,29 @@ if "الأستاذ" in role:
                         st.info(f"لا توجد سجلات طلاب لكود `{class_code}` بعد. أعطِ طلابك الكود `{class_code}` ليسجلوا به!")
             elif teacher_pass != "":
                 st.error("❌ الرمز السري غير صحيح!")
-
-
 else:
     if "student_name" not in st.session_state:
         st.session_state.student_name = ""
     if "student_code" not in st.session_state:
         st.session_state.student_code = ""
+    if "daily_quote" not in st.session_state:
+        st.session_state.daily_quote = random.choice(MOTIVATIONAL_QUOTES)
 
     if not st.session_state.student_name:
-        st.info("👋 أهلاً بك يا بطل! سجّل اسمك الثلاثي وكود أستاذك (أو اكتب: عام) للبدء:")
+        st.info("👋 أهلاً بك يا بطل في منصة سيريوس! سجّل اسمك الثلاثي وكود أستاذك (أو اكتب كلمة: عام) للبدء:")
         name_input = st.text_input("1️⃣ اكتب اسمك الثلاثي هنا:")
         code_input = st.text_input("2️⃣ اكتب كود أستاذك (مثال: PHY-2026) أو اكتب (عام):", value="عام")
-        if st.button("🚀 ابدأ الدراسة الآن"):
+        if st.button("🚀 ابدأ رحلة التفوق الآن"):
             if name_input.strip():
                 st.session_state.student_name = name_input.strip()
                 st.session_state.student_code = code_input.strip().upper() if code_input.strip() else "عام"
+                st.session_state.daily_quote = random.choice(MOTIVATIONAL_QUOTES)
+                st.balloons()
                 st.rerun()
             else:
                 st.warning("⚠️ يرجى كتابة اسمك أولاً.")
     else:
+        st.info(st.session_state.daily_quote)
         col_name, col_out = st.columns([3, 1])
         with col_name:
             st.success(f"🎓 الطالب: **{st.session_state.student_name}** | 🏷️ كود الصف: **`{st.session_state.student_code}`**")
@@ -261,10 +372,15 @@ else:
                     reply = completion.choices[0].message.content
                     st.markdown(reply)
 
+                    score_match = re.search(r"(\d+)\s*/\s*10|(\d+)\s*من\s*10", reply)
+                    score_val = score_match.group(1) or score_match.group(2) if score_match else "مكتمل"
+
+                    if score_val == "10":
+                        st.snow()
+                        st.success("🌟 أسطورة سيريوس! درجة كاملة 10/10 — أنت نجم ساطع في سماء التفوق! ✨")
+
                     if db_connected and (any(k in final_prompt for k in ["تقييم", "تقرير"]) or "الكنز العلمي" in reply):
                         try:
-                            score_match = re.search(r"(\d+)\s*/\s*10|(\d+)\s*من\s*10", reply)
-                            score_val = score_match.group(1) or score_match.group(2) if score_match else "مكتمل"
                             now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
                             clean_note = reply[:120].replace("\n", " ") + "..."
                             students_sheet.append_row([st.session_state.student_name, section, final_prompt[:60], f"{score_val}/10" if score_val != "مكتمل" else "مكتمل", clean_note, now_str, st.session_state.student_code])
