@@ -34,11 +34,7 @@ if "uploaded_creds" in st.session_state:
     except Exception as e:
         db_error = str(e)
 
-    students_sheet, duties_sheet = get_sheets()
-    db_connected = True
-except Exception as e:
-    db_connected = False
-    db_error = str(e)
+ 
 
 BASE_PROMPT = (
     "أنت الأستاذ الإلكتروني: سيريوس (Sirius E-Professor)، مساعد تعليمي ذكي وودود ومُدرّب تفكير متكامل، مصمم لمساعدة طلاب السادس العلمي في العراق في مادتي الفيزياء والرياضيات، بالإضافة إلى تدريبهم على قسم الرياضيات في الاختبار الدولي (SAT Math).\n"
