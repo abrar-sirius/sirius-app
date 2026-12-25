@@ -6,6 +6,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 from datetime import datetime
 import re
+import json
 
 st.set_page_config(page_title="الأستاذ الإلكتروني: سيريوس V2.0", page_icon="🚀", layout="centered")
 
@@ -13,24 +14,26 @@ st.markdown("<style>.stApp { direction: rtl; text-align: right; } .stMarkdown, .
 
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 
-@st.cache_resource
-def get_sheets():
+def connect_with_dict(creds_dict):
     p = "https" + "://"
     g = "googleapis" + ".com/"
     scopes = [p + "www." + g + "auth/spreadsheets", p + "www." + g + "auth/drive"]
-    creds_dict = dict(st.secrets["gcp_service_account"])
-    creds_dict["client_email"] = "sirius-bot" + "@" + "sirius-db-518806.iam." + "gserviceaccount.com"
-    creds_dict["auth_uri"] = p + "accounts.google" + ".com/o/oauth2/auth"
-    creds_dict["token_uri"] = p + "oauth2." + g + "token"
-    creds_dict["auth_provider_x509_cert_url"] = p + "www." + g + "oauth2/v1/certs"
-    creds_dict["client_x509_cert_url"] = p + "www." + g + "robot/v1/metadata/x509/sirius-bot%https://gserviceaccount.com"
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     gc = gspread.authorize(creds)
     sh = gc.open("Sirius_Database")
     return sh.worksheet("Students"), sh.worksheet("Duties")
 
+students_sheet, duties_sheet = None, None
+db_connected = False
+db_error = ""
 
-try:
+if "uploaded_creds" in st.session_state:
+    try:
+        students_sheet, duties_sheet = connect_with_dict(st.session_state["uploaded_creds"])
+        db_connected = True
+    except Exception as e:
+        db_error = str(e)
+
     students_sheet, duties_sheet = get_sheets()
     db_connected = True
 except Exception as e:
@@ -60,7 +63,14 @@ if "الأستاذ" in role:
     if teacher_pass == "2026":
         st.success("✅ أهلاً بك أستاذنا الفاضل في لوحة التحكم والمتابعة!")
         if not db_connected:
-            st.error(f"⚠️ تعذر الاتصال بقاعدة البيانات: {db_error}")
+                st.warning("📂 ارفعي ملف الربط الأصلي (JSON) من مجلد Downloads مرة واحدة لتفعيل قاعدة البيانات:")
+            json_file = st.file_uploader("اختاري ملف sirius-db-...json:", type=["json"])
+            if json_file is not None:
+                st.session_state["uploaded_creds"] = json.load(json_file)
+                st.rerun()
+            if db_error:
+                st.error(f"⚠️ خطأ: {db_error}")
+
         else:
             tab1, tab2 = st.tabs(["📝 نشر واجب جديد للطلاب", "📊 سجل متابعة ودرجات الطلاب"])
             with tab1:
