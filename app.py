@@ -90,13 +90,6 @@ except Exception as e:
     db_connected = False
     db_error = str(e)
 
-BASE_PROMPT = (
-    "أنت المساعد الذكي لمنصة سيريوس (Sirius)، مهمتك مساعدة الطالب في فهم وحل الواجبات الدراسية التي ينشرها أستاذه بأسلوب تربوي مشجع باللغة العربية الواضحة.\n"
-    "- وجّه الطالب خطوة بخطوة ولا تعطِ الحل النهائي جاهزاً قبل أن يحاول الطالب.\n"
-    "- اكتب الرموز والوحدات الرياضية بشكل بسيط ومباشر بدون أي أكواد برمجية معقدة.\n"
-    "- عندما يكمل الطالب حله أو يطلب التقييم، قدّم له تقييماً واضحاً يتضمن درجته من 10 وملاحظات مختصرة للأستاذ.\n"
-)
-
 t_count = len(teachers_sheet.get_all_records()) if db_connected else 0
 s_count = len(students_sheet.get_all_records()) if db_connected else 0
 
@@ -243,7 +236,6 @@ else:
                 st.session_state.student_name = ""
                 st.session_state.student_code = ""
                 st.session_state.student_place = ""
-                st.session_state.messages = []
                 st.rerun()
 
         if db_connected:
@@ -264,85 +256,78 @@ else:
 
                 st.warning(f"**تفاصيل الواجب المطلوب:**\n\n{selected_duty['نص الواجب']}")
 
-                if st.session_state.get("active_duty") != selected_label:
-                    st.session_state.active_duty = selected_label
-                    st.session_state.messages = [
-                        {"role": "assistant", "content": f"أهلاً بك يا **{st.session_state.student_name}**! أرسل خطوات حلك لهذا الواجب (كتابةً، أو بصورة، أو PDF، أو بصمة صوتية) وسأقوم بتصحيحها وتقييم درجتك للأستاذ!"}
-                    ]
+                st.markdown("### 📤 إرسال حل الواجب إلى الأستاذ")
+                ans_text = st.text_area("✍️ اكتب خطوات حلك وإجابتك النهائية هنا:")
+                col1, col2 = st.columns(2)
+                with col1:
+                    uploaded_image = st.file_uploader("📸 أو أرفق صورة ورقة الحل:", type=["jpg", "jpeg", "png"])
+                with col2:
+                    uploaded_pdf = st.file_uploader("📄 أو أرفق ملف PDF:", type=["pdf"])
+                audio_value = st.audio_input("🎙️ أو سجّل حلك ببصمة صوتية:")
 
-                for msg in st.session_state.messages:
-                    with st.chat_message(msg["role"]):
-                        st.markdown(msg["content"])
+                if st.button("🚀 إرسال الحل النهائي للأستاذ"):
+                    if ans_text.strip() or uploaded_image or uploaded_pdf or audio_value:
+                        with st.spinner("جاري استلام حلك وتقييمه وإرساله للأستاذ..."):
+                            client = Groq(api_key=GROQ_API_KEY)
+                            student_answer_full = ans_text.strip()
 
-                with st.expander("📎 إرفاق صورة الحل، ملف PDF، أو بصمة صوتية 🎙️", expanded=False):
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        uploaded_image = st.file_uploader("📸 صورة الحل:", type=["jpg", "jpeg", "png"])
-                    with col2:
-                        uploaded_pdf = st.file_uploader("📄 ملف PDF:", type=["pdf"])
-                    audio_value = st.audio_input("🎙️ بصمة صوتية:")
+                            if audio_value is not None:
+                                trans = client.audio.transcriptions.create(
+                                    file=("voice.wav", audio_value.getvalue()),
+                                    model="whisper-large-v3-turbo",
+                                    language="ar"
+                                )
+                                student_answer_full += f"\n[بصمة صوتية]: {trans.text}"
 
-                client = Groq(api_key=GROQ_API_KEY)
-                voice_text = None
-                if audio_value is not None:
-                    audio_bytes = audio_value.getvalue()
-                    if st.session_state.get("last_audio") != audio_bytes:
-                        st.session_state.last_audio = audio_bytes
-                        with st.spinner("جاري سماع بصمتك الصوتية..."):
-                            transcription = client.audio.transcriptions.create(file=("voice.wav", audio_bytes), model="whisper-large-v3-turbo", language="ar")
-                            voice_text = transcription.text
+                            if uploaded_pdf is not None:
+                                reader = PdfReader(uploaded_pdf)
+                                pdf_txt = "".join([p.extract_text() or "" for p in reader.pages[:5]])
+                                if pdf_txt.strip():
+                                    student_answer_full += f"\n[ملف PDF]: {pdf_txt[:2000]}"
 
-                text_input = st.chat_input("اكتب خطوات حلك هنا، أو اكتب (تقييم) لإرسال درجتك للأستاذ...")
-                final_prompt = text_input if text_input else voice_text
+                            eval_instruction = (
+                                f"أنت مصحح آلي دقيق. قارن إجابة الطالب بسؤال الواجب وحدد هل الإجابة صحيحة أم خاطئة مع الدرجة من 10.\n"
+                                f"سؤال الواجب: {selected_duty['نص الواجب']}\n"
+                                f"اكتب ردك بصيغة تقرير مختصر جداً للأستاذ فقط كالتالي:\n"
+                                f"الدرجة: X/10 | الحالة: (صحيح / خطأ) | ملخص حل الطالب: (اكتب هنا نص أو ملخص خطوات إجابة الطالب بوضوح ليراها الأستاذ)."
+                            )
 
-                if final_prompt:
-                    pdf_context = ""
-                    if uploaded_pdf is not None:
-                        reader = PdfReader(uploaded_pdf)
-                        extracted = "".join([page.extract_text() or "" for page in reader.pages[:5]])
-                        if extracted.strip():
-                            pdf_context = f"\n\n[محتوى PDF]:\n{extracted[:3000]}\n"
-
-                    display_prompt = f"🎙️ *(بصمة صوتية)*: {final_prompt}" if voice_text else final_prompt
-                    st.session_state.messages.append({"role": "user", "content": display_prompt})
-
-                    with st.chat_message("user"):
-                        if uploaded_image:
-                            st.image(uploaded_image, width=250)
-                        if uploaded_pdf:
-                            st.info(f"📄 تم إرفاق: {uploaded_pdf.name}")
-                        st.markdown(display_prompt)
-
-                    with st.chat_message("assistant"):
-                        with st.spinner("سيريوس يراجع حلك..."):
-                            sys_prompt = BASE_PROMPT + f"\n[الواجب الحالي: {selected_duty['عنوان الواجب']} | نصه: {selected_duty['نص الواجب']} | الطالب: {st.session_state.student_name}]."
-                            full_query = final_prompt + pdf_context
                             if uploaded_image is not None:
                                 b64_img = base64.b64encode(uploaded_image.getvalue()).decode("utf-8")
-                                msgs = [{"role": "user", "content": [{"type": "text", "text": sys_prompt + "\n\nإجابة الطالب: " + full_query}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}]}]
-                                completion = client.chat.completions.create(model="qwen/qwen3.8-27b", messages=msgs, temperature=0.3)
+                                msgs = [{"role": "user", "content": [
+                                    {"type": "text", "text": eval_instruction + f"\nإجابة الطالب المكتوبة: {student_answer_full}"},
+                                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}
+                                ]}]
+                                comp = client.chat.completions.create(model="qwen/qwen3.8-27b", messages=msgs, temperature=0.1)
                             else:
-                                msgs = [{"role": "system", "content": sys_prompt}] + [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]] + [{"role": "user", "content": full_query}]
-                                completion = client.chat.completions.create(model="openai/gpt-oss-120b", messages=msgs, temperature=0.3)
+                                msgs = [
+                                    {"role": "system", "content": eval_instruction},
+                                    {"role": "user", "content": f"إجابة الطالب: {student_answer_full}"}
+                                ]
+                                comp = client.chat.completions.create(model="openai/gpt-oss-120b", messages=msgs, temperature=0.1)
 
-                            reply = completion.choices[0].message.content
-                            st.markdown(reply)
+                            teacher_report = comp.choices[0].message.content
+                            score_match = re.search(r"(\d+)\s*/\s*10", teacher_report)
+                            score_str = f"{score_match.group(1)}/10" if score_match else "مُقيّم"
 
-                            score_match = re.search(r"(\d+)\s*/\s*10|(\d+)\s*من\s*10", reply)
-                            score_val = score_match.group(1) or score_match.group(2) if score_match else None
+                            full_note_for_teacher = f"إجابة الطالب: {student_answer_full if student_answer_full else '[حل مرفق كصورة]'} || التقييم: {teacher_report}".replace("\n", " ")
+                            full_code_tag = f"{st.session_state.student_code} | {st.session_state.student_place}"
 
-                            if score_val == "10":
+                            students_sheet.append_row([
+                                st.session_state.student_name,
+                                selected_duty["المادة"],
+                                selected_duty["عنوان الواجب"],
+                                score_str,
+                                full_note_for_teacher,
+                                datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                full_code_tag
+                            ])
+
+                            if score_str == "10/10":
                                 st.snow()
-                                st.success("🌟 ممتاز! درجة كاملة 10/10!")
+                            else:
+                                st.balloons()
 
-                            if score_val or any(k in final_prompt for k in ["تقييم", "تقرير"]):
-                                try:
-                                    final_score = f"{score_val}/10" if score_val else "مكتمل"
-                                    clean_note = reply[:120].replace("\n", " ") + "..."
-                                    full_code_tag = f"{st.session_state.student_code} | {st.session_state.student_place}"
-                                    students_sheet.append_row([st.session_state.student_name, selected_duty["المادة"], selected_duty["عنوان الواجب"], final_score, clean_note, datetime.now().strftime("%Y-%m-%d %H:%M"), full_code_tag])
-                                    st.toast("✅ تم إرسال تقييمك ودرجتك إلى جدول مجموعتك عند الأستاذ!")
-                                except Exception:
-                                    pass
-
-                    st.session_state.messages.append({"role": "assistant", "content": reply})
+                            st.success("✅ **تم إرسال حل واجبك وتقييم حلك ودرجتك إلى أستاذك بنجاح!**")
+                    else:
+                        st.warning("⚠️ يرجى كتابة حلك أو إرفاق صورة/ملف/بصمة صوتية قبل الإرسال.")
