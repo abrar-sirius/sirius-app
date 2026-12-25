@@ -207,9 +207,10 @@ if "الأستاذ" in role:
                 st.markdown("### 📊 جميع سجلات الطلاب في المنصة:")
                 st.dataframe(students_sheet.get_all_records(), use_container_width=True)
             elif matched_teacher:
-                              teacher_name = matched_teacher.get("اسم الأستاذ", list(matched_teacher.values())[0])
+                teacher_name = matched_teacher.get("اسم الأستاذ", list(matched_teacher.values())[0])
 
-                class_code = str(matched_teacher["كود الأستاذ"]).strip().upper()
+                class_code = str(matched_teacher.get("كود الأستاذ", list(matched_teacher.values())[2])).strip().upper()
+
                 st.success(f"✅ أهلاً بك **{teacher_name}**! كود صفك الخاص للطلاب هو: **`{class_code}`**")
                 tab1, tab2 = st.tabs(["📝 نشر واجب جديد لطلابي", "📊 سجل متابعة ودرجات طلابي"])
                 with tab1:
