@@ -17,6 +17,40 @@ def shrink_img(f):
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=70)
     return base64.b64encode(buf.getvalue()).decode("utf-8")
+import wave
+
+def media_to_db(img_f, aud_f):
+    img_str, aud_str = "", ""
+    if img_f is not None:
+        im = Image.open(img_f).convert("RGB")
+        im.thumbnail((500, 500))
+        b = io.BytesIO()
+        im.save(b, format="JPEG", quality=55)
+        s = base64.b64encode(b.getvalue()).decode("utf-8")
+        if len(s) < 45000:
+            img_str = s
+    if aud_f is not None:
+        raw = aud_f.getvalue()
+        if len(base64.b64encode(raw)) < 45000:
+            aud_str = base64.b64encode(raw).decode("utf-8")
+        else:
+            try:
+                with wave.open(io.BytesIO(raw), "rb") as w:
+                    rate, ch, sw, frames = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.readframes(w.getnframes())
+                step = max(1, rate // 8000)
+                mono = frames[::sw * ch * step]
+                out = io.BytesIO()
+                with wave.open(out, "wb") as wo:
+                    wo.setnchannels(1)
+                    wo.setsampwidth(1)
+                    wo.setframerate(rate // step)
+                    wo.writeframes(mono)
+                s_a = base64.b64encode(out.getvalue()).decode("utf-8")
+                if len(s_a) < 45000:
+                    aud_str = s_a
+            except Exception:
+                pass
+    return img_str, aud_str
 
 
 st.set_page_config(page_title="سيريوس", page_icon="✨", layout="centered")
@@ -196,7 +230,20 @@ if "الأستاذ" in role:
                             if str(r.get("كود الأستاذ", "")).strip().upper() == f"{class_code} | {place}".upper()
                         ]
                         if place_records:
-                            st.dataframe(place_records, use_container_width=True)
+                                    clean_rows = [{k: v for k, v in r.items() if k not in ["صورة الحل", "بصمة الحل"]} for r in place_records]
+                            st.dataframe(clean_rows, use_container_width=True)
+                            for r in place_records:
+                                img_b64 = str(r.get("صورة الحل", "")).strip()
+                                aud_b64 = str(r.get("بصمة الحل", "")).strip()
+                                if img_b64 or aud_b64:
+                                    s_n = r.get("اسم الطالب", list(r.values())[0])
+                                    d_t = r.get("عنوان الواجب", list(r.values())[2])
+                                    with st.expander(f"📎 مرفقات حل الطالب: {s_n} ({d_t})"):
+                                        if img_b64:
+                                            st.image(base64.b64decode(img_b64), caption="صورة ورقة الحل", width=350)
+                                        if aud_b64:
+                                            st.audio(base64.b64decode(aud_b64), format="audio/wav")
+ 
                         else:
                             st.info(f"لا توجد واجبات مسلّمة في ({place}) بعد.")
                         st.divider()
@@ -323,7 +370,7 @@ else:
 
                             full_note_for_teacher = f"إجابة الطالب: {student_answer_full if student_answer_full else '[حل مرفق كصورة]'} || التقييم: {teacher_report}".replace("\n", " ")
                             full_code_tag = f"{st.session_state.student_code} | {st.session_state.student_place}"
-
+                            img_db, aud_db = media_to_db(uploaded_image, audio_value)
                             students_sheet.append_row([
                                 st.session_state.student_name,
                                 selected_duty["المادة"],
@@ -331,8 +378,12 @@ else:
                                 score_str,
                                 full_note_for_teacher,
                                 datetime.now().strftime("%Y-%m-%d %H:%M"),
-                                full_code_tag
+                                full_code_tag,
+                                img_db,
+                                aud_db
                             ])
+
+                         
 
                             if score_str == "10/10":
                                 st.snow()
