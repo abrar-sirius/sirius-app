@@ -230,7 +230,7 @@ if "الأستاذ" in role:
                             if str(r.get("كود الأستاذ", "")).strip().upper() == f"{class_code} | {place}".upper()
                         ]
                         if place_records:
-                                    clean_rows = [{k: v for k, v in r.items() if k not in ["صورة الحل", "بصمة الحل"]} for r in place_records]
+                            clean_rows = [{k: v for k, v in r.items() if k not in ["صورة الحل", "بصمة الحل"]} for r in place_records]
                             st.dataframe(clean_rows, use_container_width=True)
                             for r in place_records:
                                 img_b64 = str(r.get("صورة الحل", "")).strip()
