@@ -8,6 +8,17 @@ from datetime import datetime
 import re
 import json
 
+from PIL import Image
+import io
+
+def shrink_img(f):
+    img = Image.open(f).convert("RGB")
+    img.thumbnail((800, 800))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=70)
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
 st.set_page_config(page_title="سيريوس", page_icon="✨", layout="centered")
 
 f_link = "https:" + "//fonts." + "googleapis" + ".com/css2?family=Tajawal:wght@500;700&display=swap"
@@ -164,7 +175,7 @@ if "الأستاذ" in role:
                                 if duty_images:
                                     client_v = Groq(api_key=GROQ_API_KEY)
                                     for idx, img_f in enumerate(duty_images, 1):
-                                        b64 = base64.b64encode(img_f.getvalue()).decode("utf-8")
+                                        b64 = shrink_img(img_f)
                                         res = client_v.chat.completions.create(model="qwen/qwen3.8-27b", messages=[{"role": "user", "content": [{"type": "text", "text": "استخرج نص المسألة الموجودة في هذه الصورة بدقة:"}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}], temperature=0.2)
                                         extracted_imgs += f"\n\n[صورة الواجب {idx}]:\n" + res.choices[0].message.content
                                 full_body = (duty_text.strip() + extracted_imgs).strip()
@@ -293,7 +304,7 @@ else:
                             )
 
                             if uploaded_image is not None:
-                                b64_img = base64.b64encode(uploaded_image.getvalue()).decode("utf-8")
+                                b64_img = shrink_img(uploaded_image)
                                 msgs = [{"role": "user", "content": [
                                     {"type": "text", "text": eval_instruction + f"\nإجابة الطالب المكتوبة: {student_answer_full}"},
                                     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}
