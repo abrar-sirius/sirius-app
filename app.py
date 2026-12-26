@@ -11,29 +11,31 @@ from PIL import Image
 import io
 import wave
 
-def shrink_img(f):
+st.set_page_config(page_title="سيريوس", page_icon="✨", layout="centered")
+
+def shrink_img(f, max_dim=768, q=65):
     img = Image.open(f).convert("RGB")
-    img.thumbnail((800, 800))
+    img.thumbnail((max_dim, max_dim))
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=70)
+    img.save(buf, format="JPEG", quality=q)
     return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 def media_to_db(img_f, aud_f):
     img_str, aud_str = "", ""
     if img_f is not None:
-        im = Image.open(img_f).convert("RGB")
-        im.thumbnail((500, 500))
-        b = io.BytesIO()
-        im.save(b, format="JPEG", quality=55)
-        s = base64.b64encode(b.getvalue()).decode("utf-8")
-        if len(s) < 45000:
-            img_str = s
+        try:
+            s = shrink_img(img_f, max_dim=480, q=50)
+            if len(s) < 45000:
+                img_str = s
+        except Exception:
+            pass
     if aud_f is not None:
-        raw = aud_f.getvalue()
-        if len(base64.b64encode(raw)) < 45000:
-            aud_str = base64.b64encode(raw).decode("utf-8")
-        else:
-            try:
+        try:
+            raw = aud_f.getvalue()
+            b64_raw = base64.b64encode(raw).decode("utf-8")
+            if len(b64_raw) < 45000:
+                aud_str = b64_raw
+            else:
                 with wave.open(io.BytesIO(raw), "rb") as w:
                     rate, ch, sw, frames = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.readframes(w.getnframes())
                 step = max(1, rate // 8000)
@@ -47,11 +49,48 @@ def media_to_db(img_f, aud_f):
                 s_a = base64.b64encode(out.getvalue()).decode("utf-8")
                 if len(s_a) < 45000:
                     aud_str = s_a
-            except Exception:
-                pass
+        except Exception:
+            pass
     return img_str, aud_str
 
-st.set_page_config(page_title="سيريوس", page_icon="✨", layout="centered")
+def run_vision_ai(client, prompt_text, b64_image, temp=0.15):
+    candidates = ["qwen/qwen3.8-27b", "meta-models/muse-spark-open"]
+    try:
+        live_ids = [m.id for m in client.models.list().data]
+        for mid in live_ids:
+            if any(k in mid.lower() for k in ["qwen3.8", "muse-spark", "vision", "vl"]) and mid not in candidates:
+                candidates.append(mid)
+    except Exception:
+        pass
+    msgs = [{"role": "user", "content": [
+        {"type": "text", "text": prompt_text},
+        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_image}"}}
+    ]}]
+    last_err = None
+    for m_id in candidates:
+        try:
+            res = client.chat.completions.create(model=m_id, messages=msgs, temperature=temp)
+            return res.choices[0].message.content
+        except Exception as e:
+            last_err = e
+            continue
+    raise last_err
+
+def run_text_ai(client, sys_prompt, user_prompt, temp=0.15):
+    candidates = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "minimaxai/minimax-m2.7"]
+    last_err = None
+    for m_id in candidates:
+        try:
+            res = client.chat.completions.create(
+                model=m_id,
+                messages=[{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_prompt}],
+                temperature=temp
+            )
+            return res.choices[0].message.content
+        except Exception as e:
+            last_err = e
+            continue
+    raise last_err
 
 f_link = "https:" + "//fonts." + "googleapis" + ".com/css2?family=Tajawal:wght@500;700&display=swap"
 st.markdown(f'<link href="{f_link}" rel="stylesheet">', unsafe_allow_html=True)
@@ -204,18 +243,21 @@ if "الأستاذ" in role:
                     if st.button("🚀 نشر الواجب الآن"):
                         if duty_title.strip() and (duty_text.strip() or duty_images):
                             with st.spinner("جاري نشر الواجب..."):
-                                extracted_imgs = ""
-                                if duty_images:
-                                    client_v = Groq(api_key=GROQ_API_KEY)
-                                    for idx, img_f in enumerate(duty_images, 1):
-                                        b64 = shrink_img(img_f)
-                                        res = client_v.chat.completions.create(model="meta-llama/llama-4-scout-17b-16e-instruct", messages=[{"role": "user", "content": [{"type": "text", "text": "استخرج نص المسألة الموجودة في هذه الصورة بدقة:"}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}], temperature=0.2)
-                                        extracted_imgs += f"\n\n[صورة الواجب {idx}]:\n" + res.choices[0].message.content
-                                full_body = (duty_text.strip() + extracted_imgs).strip()
-                                code_tag = f"{class_code} | {target_place}"
-                                duties_sheet.append_row([teacher_sub, duty_title, full_body, datetime.now().strftime("%Y-%m-%d %H:%M"), code_tag])
-                                st.balloons()
-                                st.success(f"🎉 تم نشر الواجب بنجاح لطلاب **{target_place}**!")
+                                try:
+                                    extracted_imgs = ""
+                                    if duty_images:
+                                        client_v = Groq(api_key=GROQ_API_KEY)
+                                        for idx, img_f in enumerate(duty_images, 1):
+                                            b64 = shrink_img(img_f)
+                                            ans_v = run_vision_ai(client_v, "استخرج نص المسألة الموجودة في هذه الصورة بدقة:", b64, temp=0.2)
+                                            extracted_imgs += f"\n\n[صورة الواجب {idx}]:\n" + ans_v
+                                    full_body = (duty_text.strip() + extracted_imgs).strip()
+                                    code_tag = f"{class_code} | {target_place}"
+                                    duties_sheet.append_row([teacher_sub, duty_title, full_body, datetime.now().strftime("%Y-%m-%d %H:%M"), code_tag])
+                                    st.balloons()
+                                    st.success(f"🎉 تم نشر الواجب بنجاح لطلاب **{target_place}**!")
+                                except Exception:
+                                    st.warning("⚠️ حدث ضغط مؤقت على السيرفر أثناء قراءة الصورة، يرجى المحاولة مرة أخرى بعد 15 ثانية.")
                         else:
                             st.warning("⚠️ يرجى كتابة عنوان الواجب وإدخال نص أو صورة.")
                 with tab2:
@@ -324,69 +366,73 @@ else:
                 if st.button("🚀 إرسال الحل النهائي للأستاذ"):
                     if ans_text.strip() or uploaded_image or uploaded_pdf or audio_value:
                         with st.spinner("جاري استلام حلك وتقييمه وإرساله للأستاذ..."):
-                            client = Groq(api_key=GROQ_API_KEY)
-                            student_answer_full = ans_text.strip()
+                            try:
+                                client = Groq(api_key=GROQ_API_KEY)
+                                student_answer_full = ans_text.strip()
 
-                            if audio_value is not None:
-                                trans = client.audio.transcriptions.create(
-                                    file=("voice.wav", audio_value.getvalue()),
-                                    model="whisper-large-v3-turbo",
-                                    language="ar"
+                                if audio_value is not None:
+                                    trans = client.audio.transcriptions.create(
+                                        file=("voice.wav", audio_value.getvalue()),
+                                        model="whisper-large-v3-turbo",
+                                        language="ar"
+                                    )
+                                    student_answer_full += f"\n[بصمة صوتية]: {trans.text}"
+
+                                if uploaded_pdf is not None:
+                                    reader = PdfReader(uploaded_pdf)
+                                    pdf_txt = "".join([p.extract_text() or "" for p in reader.pages[:5]])
+                                    if pdf_txt.strip():
+                                        student_answer_full += f"\n[ملف PDF]: {pdf_txt[:2000]}"
+
+                                eval_instruction = (
+                                    f"أنت مصحح آلي دقيق. قارن إجابة الطالب بسؤال الواجب وحدد هل الإجابة صحيحة أم خاطئة مع الدرجة من 10.\n"
+                                    f"سؤال الواجب: {selected_duty['نص الواجب']}\n"
+                                    f"اكتب ردك بصيغة تقرير مختصر جداً للأستاذ فقط كالتالي:\n"
+                                    f"الدرجة: X/10 | الحالة: (صحيح / خطأ) | ملخص حل الطالب: (اكتب هنا نص أو ملخص خطوات إجابة الطالب بوضوح ليراها الأستاذ)."
                                 )
-                                student_answer_full += f"\n[بصمة صوتية]: {trans.text}"
 
-                            if uploaded_pdf is not None:
-                                reader = PdfReader(uploaded_pdf)
-                                pdf_txt = "".join([p.extract_text() or "" for p in reader.pages[:5]])
-                                if pdf_txt.strip():
-                                    student_answer_full += f"\n[ملف PDF]: {pdf_txt[:2000]}"
+                                if uploaded_image is not None:
+                                    b64_img = shrink_img(uploaded_image)
+                                    teacher_report = run_vision_ai(
+                                        client,
+                                        eval_instruction + f"\nإجابة الطالب المكتوبة: {student_answer_full}",
+                                        b64_img,
+                                        temp=0.1
+                                    )
+                                else:
+                                    teacher_report = run_text_ai(
+                                        client,
+                                        eval_instruction,
+                                        f"إجابة الطالب: {student_answer_full}",
+                                        temp=0.1
+                                    )
 
-                            eval_instruction = (
-                                f"أنت مصحح آلي دقيق. قارن إجابة الطالب بسؤال الواجب وحدد هل الإجابة صحيحة أم خاطئة مع الدرجة من 10.\n"
-                                f"سؤال الواجب: {selected_duty['نص الواجب']}\n"
-                                f"اكتب ردك بصيغة تقرير مختصر جداً للأستاذ فقط كالتالي:\n"
-                                f"الدرجة: X/10 | الحالة: (صحيح / خطأ) | ملخص حل الطالب: (اكتب هنا نص أو ملخص خطوات إجابة الطالب بوضوح ليراها الأستاذ)."
-                            )
+                                score_match = re.search(r"(\d+)\s*/\s*10", teacher_report)
+                                score_str = f"{score_match.group(1)}/10" if score_match else "مُقيّم"
 
-                            if uploaded_image is not None:
-                                b64_img = shrink_img(uploaded_image)
-                                msgs = [{"role": "user", "content": [
-                                    {"type": "text", "text": eval_instruction + f"\nإجابة الطالب المكتوبة: {student_answer_full}"},
-                                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}
-                                ]}]
-                                comp = client.chat.completions.create(model="meta-llama/llama-4-scout-17b-16e-instruct", messages=msgs, temperature=0.1)
-                            else:
-                                msgs = [
-                                    {"role": "system", "content": eval_instruction},
-                                    {"role": "user", "content": f"إجابة الطالب: {student_answer_full}"}
-                                ]
-                                comp = client.chat.completions.create(model="openai/gpt-oss-120b", messages=msgs, temperature=0.1)
+                                full_note_for_teacher = f"إجابة الطالب: {student_answer_full if student_answer_full else '[حل مرفق كصورة]'} || التقييم: {teacher_report}".replace("\n", " ")
+                                full_code_tag = f"{st.session_state.student_code} | {st.session_state.student_place}"
 
-                            teacher_report = comp.choices[0].message.content
-                            score_match = re.search(r"(\d+)\s*/\s*10", teacher_report)
-                            score_str = f"{score_match.group(1)}/10" if score_match else "مُقيّم"
+                                img_db, aud_db = media_to_db(uploaded_image, audio_value)
+                                students_sheet.append_row([
+                                    st.session_state.student_name,
+                                    selected_duty["المادة"],
+                                    selected_duty["عنوان الواجب"],
+                                    score_str,
+                                    full_note_for_teacher,
+                                    datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                    full_code_tag,
+                                    img_db,
+                                    aud_db
+                                ])
 
-                            full_note_for_teacher = f"إجابة الطالب: {student_answer_full if student_answer_full else '[حل مرفق كصورة]'} || التقييم: {teacher_report}".replace("\n", " ")
-                            full_code_tag = f"{st.session_state.student_code} | {st.session_state.student_place}"
+                                if score_str == "10/10":
+                                    st.snow()
+                                else:
+                                    st.balloons()
 
-                            img_db, aud_db = media_to_db(uploaded_image, audio_value)
-                            students_sheet.append_row([
-                                st.session_state.student_name,
-                                selected_duty["المادة"],
-                                selected_duty["عنوان الواجب"],
-                                score_str,
-                                full_note_for_teacher,
-                                datetime.now().strftime("%Y-%m-%d %H:%M"),
-                                full_code_tag,
-                                img_db,
-                                aud_db
-                            ])
-
-                            if score_str == "10/10":
-                                st.snow()
-                            else:
-                                st.balloons()
-
-                            st.success("✅ **تم إرسال حل واجبك وتقييم حلك ودرجتك إلى أستاذك بنجاح!**")
+                                st.success("✅ **تم إرسال حل واجبك وتقييم حلك ودرجتك إلى أستاذك بنجاح!**")
+                            except Exception:
+                                st.warning("⚠️ حدث ضغط مؤقت على السيرفر أثناء التقييم، يرجى الضغط على إرسال مرة أخرى بعد 15 ثانية.")
                     else:
                         st.warning("⚠️ يرجى كتابة حلك أو إرفاق صورة/ملف/بصمة صوتية قبل الإرسال.")
