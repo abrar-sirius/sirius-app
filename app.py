@@ -7,9 +7,9 @@ from google.oauth2.service_account import Credentials
 from datetime import datetime
 import re
 import json
-
 from PIL import Image
 import io
+import wave
 
 def shrink_img(f):
     img = Image.open(f).convert("RGB")
@@ -17,7 +17,6 @@ def shrink_img(f):
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=70)
     return base64.b64encode(buf.getvalue()).decode("utf-8")
-import wave
 
 def media_to_db(img_f, aud_f):
     img_str, aud_str = "", ""
@@ -51,7 +50,6 @@ def media_to_db(img_f, aud_f):
             except Exception:
                 pass
     return img_str, aud_str
-
 
 st.set_page_config(page_title="سيريوس", page_icon="✨", layout="centered")
 
@@ -186,7 +184,8 @@ if "الأستاذ" in role:
                 st.markdown("### 📋 الأساتذة المسجلون:")
                 st.dataframe(all_teachers, use_container_width=True)
                 st.markdown("### 📊 سجلات واجبات الطلاب:")
-                st.dataframe(students_sheet.get_all_records(), use_container_width=True)
+                clean_all = [{k: v for k, v in r.items() if k not in ["صورة الحل", "بصمة الحل"]} for r in students_sheet.get_all_records()]
+                st.dataframe(clean_all, use_container_width=True)
             elif matched_teacher:
                 vals = list(matched_teacher.values())
                 teacher_name = matched_teacher.get("اسم الأستاذ", vals[0])
@@ -210,7 +209,7 @@ if "الأستاذ" in role:
                                     client_v = Groq(api_key=GROQ_API_KEY)
                                     for idx, img_f in enumerate(duty_images, 1):
                                         b64 = shrink_img(img_f)
-                                        res = client_v.chat.completions.create(model="qwen/qwen3.8-27b", messages=[{"role": "user", "content": [{"type": "text", "text": "استخرج نص المسألة الموجودة في هذه الصورة بدقة:"}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}], temperature=0.2)
+                                        res = client_v.chat.completions.create(model="meta-llama/llama-4-scout-17b-16e-instruct", messages=[{"role": "user", "content": [{"type": "text", "text": "استخرج نص المسألة الموجودة في هذه الصورة بدقة:"}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}], temperature=0.2)
                                         extracted_imgs += f"\n\n[صورة الواجب {idx}]:\n" + res.choices[0].message.content
                                 full_body = (duty_text.strip() + extracted_imgs).strip()
                                 code_tag = f"{class_code} | {target_place}"
@@ -243,7 +242,6 @@ if "الأستاذ" in role:
                                             st.image(base64.b64decode(img_b64), caption="صورة ورقة الحل", width=350)
                                         if aud_b64:
                                             st.audio(base64.b64decode(aud_b64), format="audio/wav")
- 
                         else:
                             st.info(f"لا توجد واجبات مسلّمة في ({place}) بعد.")
                         st.divider()
@@ -356,7 +354,7 @@ else:
                                     {"type": "text", "text": eval_instruction + f"\nإجابة الطالب المكتوبة: {student_answer_full}"},
                                     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}
                                 ]}]
-                                comp = client.chat.completions.create(model="qwen/qwen3.8-27b", messages=msgs, temperature=0.1)
+                                comp = client.chat.completions.create(model="meta-llama/llama-4-scout-17b-16e-instruct", messages=msgs, temperature=0.1)
                             else:
                                 msgs = [
                                     {"role": "system", "content": eval_instruction},
@@ -370,6 +368,7 @@ else:
 
                             full_note_for_teacher = f"إجابة الطالب: {student_answer_full if student_answer_full else '[حل مرفق كصورة]'} || التقييم: {teacher_report}".replace("\n", " ")
                             full_code_tag = f"{st.session_state.student_code} | {st.session_state.student_place}"
+
                             img_db, aud_db = media_to_db(uploaded_image, audio_value)
                             students_sheet.append_row([
                                 st.session_state.student_name,
@@ -382,8 +381,6 @@ else:
                                 img_db,
                                 aud_db
                             ])
-
-                         
 
                             if score_str == "10/10":
                                 st.snow()
